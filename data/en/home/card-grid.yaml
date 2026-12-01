@@ -1,0 +1,32 @@
+header:
+  title: Highlighted Articles & Sections
+  description: Jump straight into featured Knowledge Base guides and site sections
+
+items:
+  - icon: build/terminal
+    title: Everything Email — Knowledge Base
+    description: Complete guide to SMTP routing, SPF/DKIM/DMARC, TLS/MTA-STS, M365 Defender, and raw .eml forensics.
+    link:
+      label: Open Guide
+      url: /kb/everything-email/overview/
+
+  - icon: build/web
+    title: Manual Email Forensics (Raw .eml)
+    description: Pulling suspicious .eml files apart manually, spotting compromised M365 tenants, and safe sandbox analysis.
+    link:
+      label: Read Article
+      url: /kb/everything-email/06-manual-email-forensics-raw-eml/
+
+  - icon: build/gohugo
+    title: Blog
+    description: Field stories and security write-ups — coming soon.
+    link:
+      label: Visit Blog
+      url: /blog/
+
+  - icon: build/pagefind
+    title: Projects
+    description: Personal builds and engineering progress logs — coming soon.
+    link:
+      label: View Projects
+      url: /projects/

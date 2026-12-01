@@ -1,0 +1,15 @@
+badge: Knowledge Base · Blog · Projects
+
+svg: hero.svg
+
+title: Security Engineering, Cloud Notes <br/> & Homelab Build Logs
+
+description: Deep-dive technical knowledge bases, real-world security stories, and active engineering projects.
+
+btn_primary:
+  label: Knowledge Base
+  url: /kb/
+
+btn_secondary:
+  label: Read the Blog
+  url: /blog/

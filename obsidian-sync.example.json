@@ -1,0 +1,11 @@
+{
+  "blogRoot": "C:\\Path\\To\\Your\\Obsidian\\Vault\\Blog",
+  "knowledgeBasesFolder": "Knowledge Bases",
+  "blogFolder": "Blog",
+  "projectsFolder": "Projects",
+  "excludeFiles": [
+    "TODO.md",
+    ".DS_Store",
+    "Thumbs.db"
+  ]
+}

@@ -1,0 +1,16 @@
+- title: "Everything Email"
+  pages:
+    - title: "Overview"
+      slug: everything-email/overview
+    - title: "01 - How Email & DNS Work"
+      slug: everything-email/01-how-email-and-dns-work
+    - title: "02 - Email Authentication (SPF, DKIM, DMARC)"
+      slug: everything-email/02-email-authentication-spf-dkim-dmarc
+    - title: "03 - Transport Security (TLS, MTA-STS, DANE)"
+      slug: everything-email/03-transport-security-tls-mta-sts-dane
+    - title: "04 - Microsoft 365 & Defender Deep Dive"
+      slug: everything-email/04-microsoft-365-and-defender-deep-dive
+    - title: "05 - Troubleshooting & Runbook"
+      slug: everything-email/05-troubleshooting-and-runbook
+    - title: "06 - Manual Email Forensics (Raw `.eml`)"
+      slug: everything-email/06-manual-email-forensics-raw-eml

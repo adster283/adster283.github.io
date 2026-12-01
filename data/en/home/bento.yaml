@@ -1,0 +1,24 @@
+items:
+  - col: col-7
+    icon: bento/shield
+    title: Security & Cloud Knowledge Base
+    description: Structured, multi-topic deep dives and technical runbooks—starting with Everything Email (SMTP, SPF/DKIM/DMARC, TLS/MTA-STS, M365 Defender, and raw .eml forensics).
+    badges: [ Everything Email, Multi-Topic, Runbooks ]
+
+  - col: col-5
+    icon: bento/rocket_launch
+    title: Projects
+    description: Build logs and side projects—coming soon.
+    badges: [ Coming Soon ]
+
+  - col: col-5
+    icon: bento/extension
+    title: Blog & Field Stories
+    description: Short security write-ups, phishing teardowns, and lessons learned—coming soon.
+    badges: [ Coming Soon ]
+
+  - col: col-7
+    icon: bento/palette
+    title: Pure Static, Zero Bloat
+    description: Authored in Obsidian Markdown and published with Hugo + E25DX on GitHub Pages. No npm, no Node.js, no database, and no external JS frameworks.
+    badges: [ Obsidian Workflow, Zero NPM, Static HTML ]

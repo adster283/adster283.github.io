@@ -1,0 +1,89 @@
+baseURL: https://adster283.github.io/
+theme: E25DX
+
+enableGitInfo: true
+enableRobotsTXT: true
+
+disableKinds: [ taxonomy, term ]
+
+defaultContentLanguage: en
+
+languages:
+  en:
+    weight: 1
+    languageName: English
+    languageCode: en-US
+    contentDir: content/en
+    title: Adam's Tech & Security Notes
+    params:
+      description: Security Knowledge Base, Field Stories, and Homelab Projects
+    menus:
+      main:
+        - name: Home
+          url: /
+          identifier: home
+          weight: 1
+          params:
+            icon: home
+        - name: Knowledge Base
+          url: /kb/
+          identifier: kb
+          weight: 2
+          params:
+            icon: menu_book
+        - name: Blog
+          url: /blog/
+          identifier: blog
+          weight: 3
+          params:
+            icon: news
+        - name: Projects
+          url: /projects/
+          identifier: projects
+          weight: 4
+          params:
+            icon: rocket_launch
+        - name: About
+          url: /about/
+          identifier: about
+          weight: 5
+          params:
+            icon: account_circle
+
+services:
+  googleAnalytics:
+    ID: ~
+
+markup:
+  highlight:
+    noClasses: false
+  goldmark:
+    renderer:
+      unsafe: true
+    parser:
+      attribute:
+        block: true
+        title: true
+  tableOfContents:
+    pre: <nav id="TableOfContents" aria-label="Table of Contents">
+    post: </nav>
+
+params:
+  project:
+    startYear: 2026
+    presentYear: 2026
+    repo:
+      main: https://github.com/adster283/adster283.github.io
+    themeColor:
+      light: '#ffffff'
+      dark: '#101010'
+
+  author:
+    name: Adam
+    url: https://github.com/adster283
+
+  pagination:
+    size: 12
+
+  enableOGXSEO: false
+  enablePageFind: false
