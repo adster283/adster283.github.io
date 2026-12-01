@@ -14,3 +14,17 @@
       slug: everything-email/05-troubleshooting-and-runbook
     - title: "06 - Manual Email Forensics (Raw `.eml`)"
       slug: everything-email/06-manual-email-forensics-raw-eml
+- title: "Malware Analysis"
+  pages:
+    - title: "Overview"
+      slug: malware-analysis/overview
+    - title: "01 - Triage Workflow & Core Concepts"
+      slug: malware-analysis/01-triage-workflow-and-core-concepts
+    - title: "02 - Microsoft Defender & Sentinel Investigation"
+      slug: malware-analysis/02-microsoft-defender-and-sentinel-investigation
+    - title: "03 - VirusTotal Deep Dive"
+      slug: malware-analysis/03-virustotal-deep-dive
+    - title: "04 - Free Online Sandboxes & Interactive Detonation"
+      slug: malware-analysis/04-free-online-sandboxes-and-interactive-detonation
+    - title: "05 - Triage Runbook & Cheat Sheet"
+      slug: malware-analysis/05-triage-runbook-and-cheat-sheet
