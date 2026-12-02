@@ -14,7 +14,7 @@ languages:
     languageName: English
     languageCode: en-US
     contentDir: content/en
-    title: Adam's Tech & Security Notes
+    title: Adam's SecNotes
     params:
       description: Security Knowledge Base, Field Stories, and Homelab Projects
     menus:

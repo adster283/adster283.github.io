@@ -1,0 +1,14 @@
+{
+  "name": "Adam's SecNotes",
+  "short_name": "SecNotes",
+  "icons": [
+    {
+      "src": "/images/avatar.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ],
+  "theme_color": "#101010",
+  "background_color": "#101010",
+  "display": "standalone"
+}
