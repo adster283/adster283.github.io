@@ -1,0 +1,90 @@
+{
+  "fetchedAt": "2026-12-17T08:15:00Z",
+  "source": "https://www.ncsc.govt.nz/alerts/",
+  "alerts": [
+    {
+      "id": "NCSC-NZ-2026-1217",
+      "title": "Critical Vulnerability in Cisco Secure Firewall ASA and FTD Software",
+      "cveID": "CVE-2026-131524",
+      "vendorProject": "Cisco",
+      "product": "Secure Firewall ASA and FTD Software",
+      "date": "2026-12-17",
+      "publishedAt": "2026-12-17T02:00:00Z",
+      "isFresh48h": true,
+      "summary": "NCSC NZ Advisory: Active exploitation of heap-based buffer overflow in Cisco Secure Firewall ASA and FTD VPN web server allowing unauthenticated RCE.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1211",
+      "title": "Vulnerability Advisory: Microsoft Internet Information Services (IIS)",
+      "cveID": "CVE-2026-105519",
+      "vendorProject": "Microsoft",
+      "product": "Internet Information Services (IIS)",
+      "date": "2026-12-11",
+      "publishedAt": "2026-12-11T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: Critical vulnerability affecting Microsoft IIS web servers; apply security updates immediately and audit exposed IIS hosts.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1209",
+      "title": "Critical Vulnerability in Microsoft .NET Framework / ASP.NET (NemesIIS)",
+      "cveID": "CVE-2026-142748",
+      "vendorProject": "Microsoft",
+      "product": ".NET Framework / ASP.NET & IIS",
+      "date": "2026-12-09",
+      "publishedAt": "2026-12-09T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: Critical vulnerability affecting Microsoft IIS / ASP.NET deployments; prioritize internet-facing web servers for immediate patching.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1118",
+      "title": "Vulnerability Advisory: OpenJDK Critical Security Update",
+      "cveID": "CVE-2026-114938",
+      "vendorProject": "OpenJDK",
+      "product": "OpenJDK / Java Runtime",
+      "date": "2026-11-18",
+      "publishedAt": "2026-11-18T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: High-severity vulnerability affecting OpenJDK runtimes; inventory embedded JVMs and apply vendor security patches.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1111",
+      "title": "Vulnerability Advisory: OpenSSH on Linux",
+      "cveID": "CVE-2026-123158",
+      "vendorProject": "OpenSSH",
+      "product": "OpenSSH Server (Linux)",
+      "date": "2026-11-11",
+      "publishedAt": "2026-11-11T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: Critical vulnerability in OpenSSH on Linux hosts; restrict public SSH exposure and deploy patched OpenSSH packages.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1014",
+      "title": "Active Exploitation Alert: Citrix NetScaler ADC and NetScaler Gateway",
+      "cveID": "CVE-2026-107406",
+      "vendorProject": "Citrix",
+      "product": "NetScaler ADC and NetScaler Gateway",
+      "date": "2026-10-14",
+      "publishedAt": "2026-10-14T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: Multiple vulnerabilities and active exploitation targeting internet-facing Citrix NetScaler ADC and Gateway appliances.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    },
+    {
+      "id": "NCSC-NZ-2026-1009",
+      "title": "Vulnerability Advisory: Cisco Catalyst SD-WAN Manager",
+      "cveID": "CVE-2026-76504",
+      "vendorProject": "Cisco",
+      "product": "Catalyst SD-WAN Manager",
+      "date": "2026-10-09",
+      "publishedAt": "2026-10-09T00:00:00Z",
+      "isFresh48h": false,
+      "summary": "NCSC NZ Advisory: High-impact vulnerability in Cisco Catalyst SD-WAN Manager; restrict management interfaces and apply vendor fixes.",
+      "url": "https://www.ncsc.govt.nz/alerts"
+    }
+  ]
+}

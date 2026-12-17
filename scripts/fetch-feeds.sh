@@ -341,3 +341,56 @@ if [ "$VICTIMS_JSON" != "[]" ] || [ "$BREACH_STORIES_JSON" != "[]" ] || [ ! -f "
 else
   echo "[!] Keeping existing $DATA_DIR/breaches.json"
 fi
+
+# ============================================================================
+# 5. NCSC New Zealand Alerts (https://www.ncsc.govt.nz/alerts/)
+# ============================================================================
+echo "[*] Fetching NCSC NZ vulnerability alerts..."
+NCSC_NDJSON="$TMP_DIR/ncsc_nz.ndjson"
+: > "$NCSC_NDJSON"
+
+if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "https://www.ncsc.govt.nz/alerts/" -o "$TMP_DIR/ncsc_alerts.html" 2>/dev/null; then
+  # Extract alert links (/alerts/<slug>) and nearby titles/CVEs/dates cleanly
+  tr '\r\n' '  ' < "$TMP_DIR/ncsc_alerts.html" \
+    | grep -oE '<a[^>]+href="/alerts/[^"#?]+/"[^>]*>[^<]{8,220}</a>' \
+    | head -n 15 \
+    | while IFS= read -r anchor; do
+        href="$(printf '%s' "$anchor" | sed -n 's/.*href="\([^"]*\)".*/\1/p')"
+        title="$(printf '%s' "$anchor" | sed -n 's/.*>\([^<]*\)<\/a>.*/\1/p' | sed 's/&amp;/\&/g; s/&#039;/'"'"'/g; s/&quot;/"/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        [ -z "$href" ] && continue
+        [ -z "$title" ] && continue
+        cve_id="$(printf '%s %s' "$title" "$href" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | head -n 1 || true)"
+        slug="$(printf '%s' "$href" | sed 's|^/alerts/||; s|/$||')"
+        jq -nc \
+          --arg id "NCSC-NZ-${slug}" \
+          --arg title "$title" \
+          --arg cveID "$cve_id" \
+          --arg date "$(date -u +"%Y-%m-%d")" \
+          --arg pub "$NOW_UTC" \
+          --arg url "https://www.ncsc.govt.nz${href}" \
+          '{
+            id: $id,
+            title: $title,
+            cveID: $cveID,
+            vendorProject: "NCSC NZ",
+            product: "New Zealand Advisory",
+            date: $date,
+            publishedAt: $pub,
+            isFresh48h: true,
+            summary: ("NCSC NZ Alert: " + $title),
+            url: $url
+          }'
+      done >> "$NCSC_NDJSON"
+fi
+
+if [ -s "$NCSC_NDJSON" ]; then
+  jq -s --arg fetched "$NOW_UTC" '{
+    fetchedAt: $fetched,
+    source: "https://www.ncsc.govt.nz/alerts/",
+    alerts: (unique_by(.url) | .[0:12])
+  }' "$NCSC_NDJSON" > "$DATA_DIR/ncsc_nz.json"
+  echo "[+] Saved $(jq '.alerts | length' "$DATA_DIR/ncsc_nz.json") NCSC NZ alerts to $DATA_DIR/ncsc_nz.json"
+else
+  echo "[!] Warning: NCSC NZ alerts page unreachable here; keeping existing $DATA_DIR/ncsc_nz.json"
+  [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","source":"https://www.ncsc.govt.nz/alerts/","alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
+fi

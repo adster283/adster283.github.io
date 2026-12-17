@@ -5,8 +5,8 @@ on:
     branches:
       - main
   schedule:
-    # Refresh CISA KEV & Security News feeds every 6 hours
-    - cron: '0 */6 * * *'
+    # Refresh CISA KEV, NCSC NZ Alerts, Critical CVEs & Security News feeds every 3 hours
+    - cron: '0 */3 * * *'
   workflow_dispatch:
 
 permissions:

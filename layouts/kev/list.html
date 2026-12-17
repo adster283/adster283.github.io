@@ -1,5 +1,8 @@
 {{ define "main" }}
 {{ $kev := .Site.Data.kev }}
+{{ $ncsc := .Site.Data.ncsc_nz }}
+{{ $ncscAlerts := slice }}
+{{ if and $ncsc $ncsc.alerts }}{{ $ncscAlerts = $ncsc.alerts }}{{ end }}
 {{ $freshKevs := slice }}
 {{ if and $kev $kev.vulnerabilities }}
   {{ $freshKevs = where $kev.vulnerabilities "isFresh48h" true }}
@@ -17,8 +20,11 @@
 <div class="filter-bar">
   <input id="kev-search" class="filter-input" type="search" placeholder="Filter KEVs by CVE ID, vendor, product, or ransomware..." aria-label="Filter CISA KEVs">
   <div class="filter-pills" role="group" aria-label="KEV quick filters">
-    <button type="button" class="filter-pill active" data-kev-filter="all">All ({{ with $kev.vulnerabilities }}{{ len . }}{{ else }}0{{ end }})</button>
+    <button type="button" class="filter-pill active" data-kev-filter="all">All ({{ add (len ($kev.vulnerabilities | default slice)) (len $ncscAlerts) }})</button>
     <button type="button" class="filter-pill" data-kev-filter="fresh">Last 48h ({{ len $freshKevs }})</button>
+    {{ if gt (len $ncscAlerts) 0 }}
+    <button type="button" class="filter-pill" data-kev-filter="ncsc">✦ NCSC NZ ({{ len $ncscAlerts }})</button>
+    {{ end }}
     <button type="button" class="filter-pill" data-kev-filter="highepss">EPSS ≥ 10%</button>
     <button type="button" class="filter-pill" data-kev-filter="ransomware">Known Ransomware</button>
   </div>
@@ -39,12 +45,49 @@
         </tr>
       </thead>
       <tbody>
+        {{ range $a := $ncscAlerts }}
+        {{ $s := printf "%s %s %s %s %s ncsc nz" $a.cveID $a.vendorProject $a.product $a.title $a.summary }}
+        {{ $nzHunt := partial "match-hunt-query.html" (printf "%s %s %s" $a.vendorProject $a.product $a.title) }}
+        <tr class="kev-row kev-row-ncsc"
+            data-search="{{ $s }}"
+            data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}"
+            data-ncsc="true"
+            data-epss="0"
+            data-ransomware="false">
+          <td>
+            <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID | default $a.id }}</a>
+            <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
+              <span class="badge badge-cyan">✦ NCSC NZ</span>
+              {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+              {{ if $nzHunt.matched }}<a class="badge badge-accent hunt-jump-pill" href="{{ $nzHunt.url | relURL }}">⚡ {{ $nzHunt.label }}</a>{{ end }}
+            </div>
+          </td>
+          <td>
+            {{ if $a.cveID }}
+              <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">…</span>
+            {{ else }}
+              <span class="epss-pill epss-na">—</span>
+            {{ end }}
+          </td>
+          <td>
+            <div class="kev-vendor">{{ $a.vendorProject }}</div>
+            <div class="kev-product">{{ $a.product }}</div>
+          </td>
+          <td>
+            <div><strong>{{ $a.title }}</strong></div>
+            <div class="kev-desc" style="-webkit-line-clamp:3;">{{ $a.summary }}</div>
+          </td>
+          <td class="kev-date">{{ $a.date }}</td>
+          <td class="kev-date">Advisory</td>
+        </tr>
+        {{ end }}
         {{ range $kev.vulnerabilities }}
         {{ $s := printf "%s %s %s %s %s %s" .cveID .vendorProject .product .vulnerabilityName .shortDescription .knownRansomwareCampaignUse }}
         {{ $huntMatch := partial "match-hunt-query.html" (printf "%s %s %s" .vendorProject .product .vulnerabilityName) }}
         <tr class="kev-row"
             data-search="{{ $s }}"
             data-fresh="{{ if .isFresh48h }}true{{ else }}false{{ end }}"
+            data-ncsc="false"
             data-epss="{{ with .epss }}{{ . }}{{ else }}0{{ end }}"
             data-ransomware="{{ if eq .knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
           <td>
