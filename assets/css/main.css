@@ -2133,6 +2133,100 @@ body.wide-reading .article-wrap-guide {
   margin-bottom: 1.1rem;
 }
 
+/* Instant CVE -> IOC Lookup Box */
+.cve-lookup-box {
+  padding: 0.95rem 1.1rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, var(--bg-elevated)), var(--bg-elevated) 55%);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.cve-lookup-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.cve-lookup-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
+
+.cve-lookup-examples {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.cve-lookup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.cve-lookup-row .filter-input {
+  flex: 1 1 260px;
+}
+
+.cve-lookup-result {
+  margin-top: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+.cve-lookup-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+}
+
+.cve-lookup-desc {
+  margin: 0 0 0.6rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+}
+
+.cve-lookup-pivots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cve-poc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.45rem 0 0.6rem;
+}
+
+.ioc-paste-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.ioc-paste-row input {
+  flex: 1 1 auto;
+}
+
+.builder-toggle-ioc {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
 .builder-presets-bar {
   display: flex;
   flex-wrap: wrap;

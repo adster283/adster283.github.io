@@ -39,7 +39,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch CISA KEV & Security News Feeds
+      - name: Fetch CISA KEV, NCSC NZ, Critical CVEs, IOCs & Security News Feeds
+        env:
+          OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
+          ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
         run: |
           chmod +x ./scripts/fetch-feeds.sh
           ./scripts/fetch-feeds.sh data

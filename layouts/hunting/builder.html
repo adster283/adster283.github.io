@@ -10,6 +10,28 @@
   <p>Generate custom per-device <strong>Exposure &amp; Triage Priority</strong> KQL reports in seconds. Load a KEV preset or drop in any new CVE/software, toggle telemetry legs, and copy, download <code>.kql</code>, or share a pre-filled link.</p>
 </div>
 
+<!-- Instant CVE -> IOC Auto-Builder Bar -->
+<div class="cve-lookup-box">
+  <div class="cve-lookup-top">
+    <div class="cve-lookup-title">
+      <span class="badge badge-danger">⚡ CVE → IOC HUNT</span>
+      <strong>Enter any CVE number to pull intel, PoCs &amp; known IOCs and auto-build the KQL query</strong>
+    </div>
+    <div class="cve-lookup-examples">
+      <span class="metric-dim">Try:</span>
+      <button type="button" class="mini-tab" data-quick-cve="CVE-2026-131524">CVE-2026-131524</button>
+      <button type="button" class="mini-tab" data-quick-cve="CVE-2024-38474">CVE-2024-38474</button>
+      <button type="button" class="mini-tab" data-quick-cve="CVE-2021-44228">CVE-2021-44228</button>
+      <button type="button" class="mini-tab" data-quick-cve="CVE-2025-0411">CVE-2025-0411</button>
+    </div>
+  </div>
+  <div class="cve-lookup-row">
+    <input type="text" id="kb-lookup-cve" class="filter-input" placeholder="Enter CVE ID (e.g. CVE-2026-131524, CVE-2024-1709)..." aria-label="CVE ID to lookup">
+    <button type="button" id="kb-lookup-btn" class="btn-solid">🔍 Pull CVE &amp; Build KQL</button>
+  </div>
+  <div id="kb-lookup-result" class="cve-lookup-result is-hidden"></div>
+</div>
+
 <!-- One-Click KEV / Software Presets Strip -->
 <div class="builder-presets-bar">
   <span class="builder-presets-label">Presets:</span>
@@ -102,7 +124,40 @@
           <input type="checkbox" id="kb-src-alerts" checked>
           <span><strong>Defender Alerts</strong><small>AlertInfo + AlertEvidence</small></span>
         </label>
+        <label class="builder-toggle builder-toggle-ioc">
+          <input type="checkbox" id="kb-src-iocs">
+          <span><strong>Known IOCs Hunt</strong><small>IPs / Domains / SHA256 Hashes</small></span>
+        </label>
       </div>
+    </section>
+
+    <!-- 2b. Known IOCs (Auto-Populated or Paste & Auto-Extract) -->
+    <section class="builder-card">
+      <div class="builder-card-head">
+        <h2><span class="hash">IOC</span> Known CVE IOCs</h2>
+        <span class="badge badge-danger" id="kb-ioc-count-badge">0 IOCs</span>
+      </div>
+      <div class="builder-field">
+        <span>Smart Paste &amp; Auto-Extract <small class="metric-dim">(paste raw/defanged text from OTX, GreyNoise, or advisory)</small></span>
+        <div class="ioc-paste-row">
+          <input type="text" id="kb-ioc-raw" placeholder="Paste messy text with 1.2.3[.]4, hxxps://evil[.]com, SHA256 hashes...">
+          <button type="button" id="kb-ioc-extract" class="mini-tab active">⚡ Extract</button>
+        </div>
+      </div>
+      <div class="builder-field-row">
+        <label class="builder-field">
+          <span>Malicious IPs <small class="metric-dim">(DeviceNetworkEvents)</small></span>
+          <textarea id="kb-ioc-ips" rows="2" placeholder="198.51.100.24, 203.0.113.7"></textarea>
+        </label>
+        <label class="builder-field">
+          <span>Domains / URLs <small class="metric-dim">(RemoteUrl)</small></span>
+          <textarea id="kb-ioc-domains" rows="2" placeholder="malicious-c2.example, /cgi-bin/exploit"></textarea>
+        </label>
+      </div>
+      <label class="builder-field">
+        <span>File Hashes <small class="metric-dim">(SHA256 / SHA1 / MD5 in DeviceFileEvents &amp; DeviceProcessEvents)</small></span>
+        <textarea id="kb-ioc-hashes" rows="2" placeholder="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"></textarea>
+      </label>
     </section>
 
     <!-- 3. Target Matching Arrays -->

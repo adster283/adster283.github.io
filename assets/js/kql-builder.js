@@ -254,7 +254,13 @@
       dll: $("kb-src-dll").checked,
       proc: $("kb-src-proc").checked,
       net: $("kb-src-net").checked,
-      alerts: $("kb-src-alerts").checked
+      alerts: $("kb-src-alerts").checked,
+      iocs: $("kb-src-iocs").checked
+    },
+    iocs: {
+      ips: splitList($("kb-ioc-ips").value),
+      domains: splitList($("kb-ioc-domains").value),
+      hashes: splitList($("kb-ioc-hashes").value)
     },
     opt: {
       exposedOnly: $("kb-opt-exposed-only").checked,
@@ -280,6 +286,14 @@
     if (cfg.src.net && cfg.binaries.length > 0) sources.push("DeviceNetworkEvents");
     if (cfg.src.alerts && (cfg.alertKw || cfg.alertTitles.length > 0)) {
       sources.push("AlertInfo", "AlertEvidence");
+    }
+    const hasIocNet = cfg.src.iocs && (cfg.iocs.ips.length > 0 || cfg.iocs.domains.length > 0);
+    const hasIocHash = cfg.src.iocs && cfg.iocs.hashes.length > 0;
+    const hasIocLeg = hasIocNet || hasIocHash;
+    if (hasIocNet && !sources.includes("DeviceNetworkEvents")) sources.push("DeviceNetworkEvents");
+    if (hasIocHash) {
+      sources.push("DeviceFileEvents");
+      if (!sources.includes("DeviceProcessEvents")) sources.push("DeviceProcessEvents");
     }
     sources.push("DeviceInfo");
 
@@ -315,6 +329,15 @@
     }
     if (cfg.exclude.length > 0) {
       lines.push(`let ExcludedBinaries = ${formatDynamic(cfg.exclude)};`);
+    }
+    if (cfg.src.iocs && cfg.iocs.ips.length > 0) {
+      lines.push(`let KnownIocIPs = ${formatDynamic(cfg.iocs.ips)};`);
+    }
+    if (cfg.src.iocs && cfg.iocs.domains.length > 0) {
+      lines.push(`let KnownIocDomains = ${formatDynamic(cfg.iocs.domains)};`);
+    }
+    if (cfg.src.iocs && cfg.iocs.hashes.length > 0) {
+      lines.push(`let KnownIocHashes = ${formatDynamic(cfg.iocs.hashes)};`);
     }
 
     const legs = [];
@@ -452,6 +475,48 @@
       legs.push(netLeg.join("\n"));
     }
 
+    if (hasIocNet) {
+      const iocNetConds = [];
+      if (cfg.iocs.ips.length > 0) iocNetConds.push(`RemoteIP in (KnownIocIPs)`);
+      if (cfg.iocs.domains.length > 0) iocNetConds.push(`RemoteUrl has_any (KnownIocDomains)`);
+      legs.push([
+        `    DeviceNetworkEvents`,
+        `    | where ${tsCol} > ago(Lookback)`,
+        `    | where ${iocNetConds.join("\n        or ")}`,
+        `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
+        `              Kind = "Known CVE IOC hit",`,
+        `              Value = strcat(RemoteIP, iff(isnotempty(RemoteUrl), strcat(" (", RemoteUrl, ")"), "")),`,
+        `              Detail = strcat("Network IOC | Proc: ", InitiatingProcessFileName,`,
+        `                              " | Remote: ", RemoteIP, ":", tostring(RemotePort),`,
+        `                              " | URL: ", RemoteUrl)`
+      ].join("\n"));
+    }
+
+    if (hasIocHash) {
+      legs.push([
+        `    DeviceFileEvents`,
+        `    | where ${tsCol} > ago(Lookback)`,
+        `    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`,
+        `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
+        `              Kind = "Known CVE IOC hit",`,
+        `              Value = coalesce(SHA256, SHA1, MD5),`,
+        `              Detail = strcat("File Hash IOC | File: ", FolderPath, "\\\\", FileName,`,
+        `                              " | Action: ", ActionType,`,
+        `                              " | InitProc: ", InitiatingProcessFileName)`
+      ].join("\n"));
+      legs.push([
+        `    DeviceProcessEvents`,
+        `    | where ${tsCol} > ago(Lookback)`,
+        `    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`,
+        `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
+        `              Kind = "Known CVE IOC hit",`,
+        `              Value = coalesce(SHA256, SHA1, MD5),`,
+        `              Detail = strcat("Process Hash IOC | File: ", FileName,`,
+        `                              " | Account: ", AccountName,`,
+        `                              " | Cmd: ", ProcessCommandLine)`
+      ].join("\n"));
+    }
+
     if (legs.length === 0) {
       return {
         kql: `// Enable at least one telemetry table and enter match criteria on the left\n// to generate your Defender XDR / Sentinel KQL report.`,
@@ -498,6 +563,10 @@
     if (hasAlertLeg) {
       sumCols.push(`    RelatedAlertEvents = countif(Kind == "Related Defender alert")`);
     }
+    if (hasIocLeg) {
+      sumCols.push(`    MatchedIocs = make_set_if(Value, Kind == "Known CVE IOC hit", 20)`);
+      sumCols.push(`    KnownIocHits = countif(Kind == "Known CVE IOC hit")`);
+    }
     if (hasPorts) {
       sumCols.push(`    HighRiskNetEvents = countif(Kind == "High-risk public connection")`);
       sumCols.push(`    PublicConnectionEvents = countif(Kind in ("Public network connection", "High-risk public connection"))`);
@@ -535,6 +604,7 @@
     const isActExpr = isActParts.length > 0 ? isActParts.join(" or ") : "false";
 
     const p1Parts = [];
+    if (hasIocLeg) p1Parts.push("KnownIocHits > 0");
     if (hasAlertLeg) p1Parts.push("RelatedAlertEvents > 0");
     if (hasChildLeg) p1Parts.push("SuspiciousChildEvents > 0");
     if (hasPorts) p1Parts.push("HighRiskNetEvents > 0");
@@ -570,8 +640,8 @@
     const priorityCases = [];
     const priorityBadges = [];
     if (p1Parts.length > 0) {
-      priorityCases.push(`    ${p1Parts.join(" or ")},\n        "1 - Investigate immediately"`);
-      priorityBadges.push({ level: "P1", text: "Investigate immediately (alerts / child shells / high-risk ports)", cls: "badge-danger" });
+      priorityCases.push(`    ${p1Parts.join(" or ")},\n        "1 - Investigate immediately${hasIocLeg ? " (Known IOC / alert / child shell)" : ""}"`);
+      priorityBadges.push({ level: "P1", text: `Investigate immediately (${hasIocLeg ? "Known IOC hit / " : ""}alerts / child shells)`, cls: "badge-danger" });
     }
     const activeOrVuln = hasCveLeg ? "(IsVulnerableCve or IsActive)" : "IsActive";
     priorityCases.push(`    ${activeOrVuln} and IsInternetFacing == true,\n        "2 - High priority: active/vulnerable ${lbl} on internet-facing host"`);
@@ -612,6 +682,9 @@
 
     if (cfg.opt.actions && cfg.outmode === "device") {
       const actionClauses = [];
+      if (hasIocLeg) {
+        actionClauses.push(`    iff(KnownIocHits > 0,\n        dynamic(["URGENT: Confirmed known CVE IOC hit (IP/Domain/Hash) observed; isolate host and review MatchedIocs & ActivityExamples immediately"]),\n        dynamic([]))`);
+      }
       if (p1Parts.length > 0) {
         actionClauses.push(`    iff(${p1Parts.join(" or ")},\n        dynamic(["Investigate alerts, suspicious child processes, or high-risk connections in ActivityExamples immediately"]),\n        dynamic([]))`);
       }
@@ -651,6 +724,8 @@
         "InternetFacing", "ExposureLevel", "OnboardingStatus",
         hasCveLeg ? "IsVulnerableCve" : "",
         hasCveLeg ? "MatchedCves" : "",
+        hasIocLeg ? "KnownIocHits" : "",
+        hasIocLeg ? "MatchedIocs" : "",
         "IsInstalled",
         hasDllLeg ? "IsLibraryLoaded" : "",
         hasProcLeg ? "IsProcExecuting" : "",
@@ -692,7 +767,7 @@
           return `<span class="hl-str">${esc(part)}</span>`;
         }
         let html = esc(part);
-        html = html.replace(/\b(DeviceTvmSoftwareVulnerabilities|DeviceTvmSoftwareInventory|DeviceImageLoadEvents|DeviceProcessEvents|DeviceNetworkEvents|AlertInfo|AlertEvidence|DeviceInfo)\b/g, '<span class="hl-tbl">$1</span>');
+        html = html.replace(/\b(DeviceTvmSoftwareVulnerabilities|DeviceTvmSoftwareInventory|DeviceImageLoadEvents|DeviceProcessEvents|DeviceNetworkEvents|DeviceFileEvents|AlertInfo|AlertEvidence|DeviceInfo)\b/g, '<span class="hl-tbl">$1</span>');
         html = html.replace(/\b(let|union|where|project|extend|summarize|join|by|on|order|asc|desc|case|iff|dynamic|and|or|not|in~|in|has_any|contains|strcat|strcat_array|array_concat|array_length|make_set_if|make_set|countif|dcount|dcountif|arg_max|take_any|coalesce|isnull|isnotempty|tostring|datetime|ago|max)\b/g, '<span class="hl-kw">$1</span>');
         html = html.replace(/\b(\d+[dh]?|true|false|null)\b/g, '<span class="hl-num">$1</span>');
         return html;
@@ -715,6 +790,8 @@
     if ($("kb-stat-lines")) $("kb-stat-lines").textContent = `${lineCount} lines`;
     if ($("kb-table-badge")) $("kb-table-badge").textContent = `${res.tables} tables`;
     if ($("kb-stat-platform")) $("kb-stat-platform").textContent = cfg.platform === "sentinel" ? "Sentinel" : "Defender XDR";
+    const totalIocs = cfg.iocs.ips.length + cfg.iocs.domains.length + cfg.iocs.hashes.length;
+    if ($("kb-ioc-count-badge")) $("kb-ioc-count-badge").textContent = `${totalIocs} IOCs`;
 
     const prioWrap = $("kb-priority-preview");
     if (prioWrap) {
@@ -791,6 +868,209 @@
       $("kb-src-cves").checked = true;
     }
     render();
+  });
+
+  // Smart Paste & Refang IOC Auto-Extractor
+  const extractIocsFromText = (raw) => {
+    const clean = String(raw || "")
+      .replace(/hxxps?/gi, (m) => m.toLowerCase().startsWith("hxxps") ? "https" : "http")
+      .replace(/\[\.\]/g, ".")
+      .replace(/\(\.\)/g, ".")
+      .replace(/\[:\]/g, ":");
+
+    const ipMatches = clean.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g) || [];
+    const ips = Array.from(new Set(ipMatches)).filter((ip) =>
+      !/^(10\.|127\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
+    );
+
+    const hashMatches = clean.match(/\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{40}|[a-fA-F0-9]{32})\b/g) || [];
+    const hashes = Array.from(new Set(hashMatches.map((h) => h.toLowerCase())));
+
+    const urlMatches = clean.match(/https?:\/\/[^\s"'<>)\]]+/gi) || [];
+    const domMatches = clean.match(/\b(?:[a-zA-Z0-9-]+\.)+(?:com|net|org|io|ru|cn|xyz|top|info|biz|cc|me|co|uk|nz|au|de|fr|nl|tk|pw|su|vip|online|site|cloud|shop|live)\b/gi) || [];
+    const domains = Array.from(new Set([...urlMatches, ...domMatches.map((d) => d.toLowerCase())]))
+      .filter((d) => !/(nvd\.nist\.gov|github\.com|cisa\.gov|microsoft\.com|first\.org|otx\.alienvault\.com)/i.test(d));
+
+    return { ips, domains, hashes };
+  };
+
+  const mergeIntoTextarea = (id, items) => {
+    if (!items || items.length === 0) return;
+    const existing = splitList($(id).value);
+    const merged = Array.from(new Set([...existing, ...items]));
+    $(id).value = merged.join(", ");
+  };
+
+  if ($("kb-ioc-extract")) {
+    $("kb-ioc-extract").addEventListener("click", () => {
+      const raw = $("kb-ioc-raw").value;
+      if (!raw.trim()) return;
+      const found = extractIocsFromText(raw);
+      mergeIntoTextarea("kb-ioc-ips", found.ips);
+      mergeIntoTextarea("kb-ioc-domains", found.domains);
+      mergeIntoTextarea("kb-ioc-hashes", found.hashes);
+      if (found.ips.length + found.domains.length + found.hashes.length > 0) {
+        $("kb-src-iocs").checked = true;
+      }
+      $("kb-ioc-raw").value = "";
+      render();
+    });
+  }
+
+  ["kb-ioc-ips", "kb-ioc-domains", "kb-ioc-hashes"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      if (splitList($(id).value).length > 0) $("kb-src-iocs").checked = true;
+      render();
+    });
+  });
+
+  // Instant CVE -> PoC / EPSS / Known IOCs Auto-Lookup & Auto-Build
+  let cachedIocDb = null;
+  const loadIocDb = async () => {
+    if (cachedIocDb) return cachedIocDb;
+    try {
+      const res = await fetch("/cve-iocs.json");
+      cachedIocDb = res.ok ? await res.json() : { cves: {} };
+    } catch (_) {
+      cachedIocDb = { cves: {} };
+    }
+    return cachedIocDb;
+  };
+
+  const detectPresetFromText = (text) => {
+    const t = String(text || "").toLowerCase();
+    if (/(cisco|anyconnect|secure firewall|asa|ftd)/.test(t)) return "cisco";
+    if (/(fortinet|fortiweb|fortigate|forticlient|fortios)/.test(t)) return "fortinet";
+    if (/(apache|tomcat|httpd|activemq)/.test(t)) return "apache";
+    if (/(iis|internet information services|exchange server|sharepoint|asp\.net)/.test(t)) return "iis";
+    if (/(ivanti|pulse secure|connect secure|epm|mobileiron)/.test(t)) return "ivanti";
+    if (/(vmware|esxi|vcenter|vmtools)/.test(t)) return "vmware";
+    if (/(openssl|libssl|libcrypto)/.test(t)) return "openssl";
+    if (/(java|jdk|jre|openjdk|log4j)/.test(t)) return "java";
+    if (/(7-zip|7zip)/.test(t)) return "sevenzip";
+    if (/(screenconnect|anydesk|teamviewer|n-able|simplehelp|openssh)/.test(t)) return "rmm";
+    return null;
+  };
+
+  const runCveLookup = async (rawCve) => {
+    const match = String(rawCve || "").toUpperCase().match(/CVE-\d{4}-\d{4,7}/);
+    const out = $("kb-lookup-result");
+    if (!match) {
+      if (out) {
+        out.classList.remove("is-hidden");
+        out.innerHTML = '<div class="metric-dim">Enter a valid CVE ID like <code>CVE-2026-131524</code> or <code>CVE-2021-44228</code>.</div>';
+      }
+      return;
+    }
+    const cve = match[0];
+    const year = cve.split("-")[1];
+    $("kb-lookup-cve").value = cve;
+    const btn = $("kb-lookup-btn");
+    if (btn) btn.textContent = "⏳ Fetching Intel...";
+    if (out) {
+      out.classList.remove("is-hidden");
+      out.innerHTML = `<div class="metric-dim mono">Querying GHSA, FIRST EPSS, PoC-in-GitHub &amp; local IOC feed for ${cve}...</div>`;
+    }
+
+    try {
+      const [iocDb, ghsaRes, epssRes, pocRes] = await Promise.all([
+        loadIocDb(),
+        fetch(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`).then((r) => r.ok ? r.json() : null).catch(() => null),
+        fetch(`https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json`).then((r) => r.ok ? r.json() : []).catch(() => [])
+      ]);
+
+      const adv = Array.isArray(ghsaRes) && ghsaRes.length > 0 ? ghsaRes[0] : null;
+      const summary = adv ? (adv.description || adv.summary || "") : "";
+      const cvssScore = adv ? Math.max(adv.cvss?.score || 0, adv.cvss_severities?.cvss_v3?.score || 0, adv.cvss_severities?.cvss_v4?.score || 0) : 0;
+      const epssData = epssRes && Array.isArray(epssRes.data) && epssRes.data[0] ? epssRes.data[0] : null;
+      const epssPct = epssData ? `${(parseFloat(epssData.epss) * 100).toFixed(2)}%` : null;
+
+      const baked = (iocDb && iocDb.cves && iocDb.cves[cve]) ? iocDb.cves[cve] : null;
+      const livePocs = Array.isArray(pocRes) ? pocRes.sort((a, b) => (b.stargazers_count || 0) - (a.stargazers_count || 0)).slice(0, 5).map((p) => ({
+        name: p.name, url: p.html_url, stars: p.stargazers_count || 0, desc: p.description || ""
+      })) : [];
+      const pocs = livePocs.length > 0 ? livePocs : (baked?.pocs || []);
+      const ips = baked?.ips || [];
+      const domains = baked?.domains || [];
+      const hashes = baked?.hashes || [];
+
+      // Auto-configure KQL Builder!
+      const detectedPreset = detectPresetFromText(summary);
+      if (detectedPreset) {
+        applyPreset(detectedPreset);
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === detectedPreset));
+      } else {
+        applyPreset("custom");
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
+        const pkg = adv?.vulnerabilities?.[0]?.package?.name || "";
+        $("kb-label").value = pkg ? `${cve}-${pkg}` : cve;
+        $("kb-software").value = pkg || "";
+        $("kb-binaries").value = "";
+        $("kb-libs").value = "";
+        $("kb-alert-kw").value = cve;
+        $("kb-src-inv").checked = Boolean(pkg);
+        $("kb-src-dll").checked = false;
+        $("kb-src-proc").checked = false;
+        $("kb-src-net").checked = false;
+      }
+
+      $("kb-cves").value = cve;
+      $("kb-src-cves").checked = true;
+      $("kb-ioc-ips").value = ips.join(", ");
+      $("kb-ioc-domains").value = domains.join(", ");
+      $("kb-ioc-hashes").value = hashes.join(", ");
+      $("kb-src-iocs").checked = (ips.length + domains.length + hashes.length) > 0;
+      render();
+
+      const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const totalIocs = ips.length + domains.length + hashes.length;
+      const pocHtml = pocs.length > 0
+        ? `<div class="cve-poc-list"><span class="badge badge-danger">PUBLIC PoCs (${pocs.length})</span>${pocs.map((p) => `<a class="badge badge-muted" href="${escHtml(p.url)}" target="_blank" rel="noopener">★${p.stars} ${escHtml(p.name)}</a>`).join("")}</div>`
+        : "";
+      const iocStatusBadge = totalIocs > 0
+        ? `<span class="badge badge-accent">✓ ${totalIocs} Known IOCs auto-loaded into KQL</span>`
+        : `<span class="badge badge-muted">No cached IP/Hash IOCs yet — grab from OTX/GreyNoise below &amp; paste into Smart Extract</span>`;
+
+      if (out) {
+        out.innerHTML = `
+          <div class="cve-lookup-meta">
+            <span class="badge badge-accent">✓ KQL Built for ${escHtml(cve)}</span>
+            ${cvssScore > 0 ? `<span class="cvss-pill ${cvssScore >= 9.8 ? "cvss-max" : "cvss-high"}">CVSS ${cvssScore.toFixed(1)}</span>` : ""}
+            ${epssPct ? `<span class="epss-pill epss-high">EPSS ${escHtml(epssPct)}</span>` : ""}
+            ${detectedPreset ? `<span class="badge badge-cyan">Matched Preset: ${escHtml(detectedPreset)}</span>` : ""}
+            ${iocStatusBadge}
+          </div>
+          ${summary ? `<p class="cve-lookup-desc">${escHtml(summary.slice(0, 280))}${summary.length > 280 ? "…" : ""}</p>` : ""}
+          ${pocHtml}
+          <div class="cve-lookup-pivots">
+            <span class="metric-dim mono" style="font-size:0.72rem;">Pull live IOCs:</span>
+            <a class="mini-tab" href="https://otx.alienvault.com/indicator/cve/${encodeURIComponent(cve)}" target="_blank" rel="noopener">AlienVault OTX ↗</a>
+            <a class="mini-tab" href="https://viz.greynoise.io/query/cve:${encodeURIComponent(cve)}" target="_blank" rel="noopener">GreyNoise Scanners ↗</a>
+            <a class="mini-tab" href="https://www.virustotal.com/gui/search/${encodeURIComponent(cve)}" target="_blank" rel="noopener">VirusTotal ↗</a>
+            <a class="mini-tab" href="https://www.shodan.io/search?query=vuln:${encodeURIComponent(cve)}" target="_blank" rel="noopener">Shodan ↗</a>
+            <a class="mini-tab" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}" target="_blank" rel="noopener">NVD ↗</a>
+          </div>
+        `;
+      }
+    } finally {
+      if (btn) btn.textContent = "🔍 Pull CVE & Build KQL";
+    }
+  };
+
+  if ($("kb-lookup-btn")) {
+    $("kb-lookup-btn").addEventListener("click", () => runCveLookup($("kb-lookup-cve").value));
+  }
+  if ($("kb-lookup-cve")) {
+    $("kb-lookup-cve").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runCveLookup($("kb-lookup-cve").value);
+      }
+    });
+  }
+  document.querySelectorAll("[data-quick-cve]").forEach((btn) => {
+    btn.addEventListener("click", () => runCveLookup(btn.dataset.quickCve));
   });
 
   // Live re-render on all form changes
@@ -917,6 +1197,10 @@
     const cveParam = params.get("cve");
     const swParam = params.get("software");
     if (cveParam || swParam) {
+      if (cveParam && !swParam) {
+        runCveLookup(cveParam);
+        return true;
+      }
       applyPreset("custom");
       document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
       if (swParam) {

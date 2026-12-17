@@ -1,0 +1,209 @@
+{
+  "fetchedAt": "2026-12-17T08:30:04Z",
+  "cves": {
+    "CVE-2024-38474": {
+      "cve": "CVE-2024-38474",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "cve-2024-38474",
+          "url": "https://github.com/d13-l1t3/cve-2024-38474",
+          "stars": 0,
+          "desc": ""
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    },
+    "CVE-2025-29927": {
+      "cve": "CVE-2025-29927",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "CVE-2025-29927",
+          "url": "https://github.com/aydinnyunus/CVE-2025-29927",
+          "stars": 103,
+          "desc": "CVE-2025-29927 Proof of Concept"
+        },
+        {
+          "name": "NextSploit",
+          "url": "https://github.com/AnonKryptiQuz/NextSploit",
+          "stars": 94,
+          "desc": "NextSploit is a command-line tool designed to detect and exploit CVE-2025-29927, a security flaw in Next.js"
+        },
+        {
+          "name": "CVE-2025-29927-PoC-Exploit",
+          "url": "https://github.com/websecnl/CVE-2025-29927-PoC-Exploit",
+          "stars": 20,
+          "desc": "Proof-of-Concept for Authorization Bypass in Next.js Middleware"
+        },
+        {
+          "name": "nextjs-CVE-2025-29927",
+          "url": "https://github.com/6mile/nextjs-CVE-2025-29927",
+          "stars": 19,
+          "desc": "A Nuclei template to detect CVE-2025-29927 the Next.js authentication bypass vulnerability"
+        },
+        {
+          "name": "exploit-CVE-2025-29927",
+          "url": "https://github.com/UNICORDev/exploit-CVE-2025-29927",
+          "stars": 15,
+          "desc": "Exploit for CVE-2025-29927 (Next.js) - Authorization Bypass"
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    },
+    "CVE-2025-4123": {
+      "cve": "CVE-2025-4123",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "CVE-2025-4123",
+          "url": "https://github.com/NightBloodZ/CVE-2025-4123",
+          "stars": 58,
+          "desc": "Script to exploit Grafana CVE-2025-4123: XSS and Full-Read SSRF"
+        },
+        {
+          "name": "CVE-2025-4123-Exploit-Tool-Grafana-",
+          "url": "https://github.com/ynsmroztas/CVE-2025-4123-Exploit-Tool-Grafana-",
+          "stars": 33,
+          "desc": "CVE-2025-4123 - Grafana Tool"
+        },
+        {
+          "name": "Grafana-cve-2025-4123",
+          "url": "https://github.com/punitdarji/Grafana-cve-2025-4123",
+          "stars": 2,
+          "desc": ""
+        },
+        {
+          "name": "CVE-2025-4123-Exploit",
+          "url": "https://github.com/MorphyKutay/CVE-2025-4123-Exploit",
+          "stars": 0,
+          "desc": "CVE-2025-4123 Grafana Open Redirect Exploit"
+        },
+        {
+          "name": "Grafana-CVE-2025-4123-POC",
+          "url": "https://github.com/ItsNee/Grafana-CVE-2025-4123-POC",
+          "stars": 0,
+          "desc": "Grafana CVE-2025-4123-POC"
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    },
+    "CVE-2026-131524": {
+      "cve": "CVE-2026-131524",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "CVE-2026-131524-Exploit",
+          "url": "https://github.com/Sable-Research/CVE-2026-131524-Exploit",
+          "stars": 3,
+          "desc": "Private exploit module available — Cisco ASA/FTD unauthenticated RCE as root (CVE-2026-131524)"
+        },
+        {
+          "name": "asaftd-vpn-detection",
+          "url": "https://github.com/pjcampbe11/asaftd-vpn-detection",
+          "stars": 2,
+          "desc": "Hunt and detection content for Cisco ASA/FTD VPN CVE-2026-131524 and the other 2026 ASA/FTD/FMC exploited bugs: KQL, SPL, CrowdStrike, SentinelOne, Sigma, read-only triage script."
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    },
+    "CVE-2026-142383": {
+      "cve": "CVE-2026-142383",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "CVE-2026-142383",
+          "url": "https://github.com/pouyadarabi/CVE-2026-142383",
+          "stars": 20,
+          "desc": "PoC for CVE-2026-142383 (FG-IR-26-280): unauthenticated authentication bypass in the FortiWeb management GUI via path confusion (CVSS 9.8). "
+        },
+        {
+          "name": "CVE-2026-142383",
+          "url": "https://github.com/achrafzaryouh/CVE-2026-142383",
+          "stars": 1,
+          "desc": "CVE-2026-142383"
+        },
+        {
+          "name": "Forti-Kill",
+          "url": "https://github.com/Hika-sec/Forti-Kill",
+          "stars": 1,
+          "desc": "Forti-Kill — mass scanner & exploiter for FortiWeb CVE-2026-142383 (CVSS 9.8, unauthenticated GUI auth bypass). Single static Go binary, stdlib only. Parallel workers, proxies, csv/json/txt output — plants a backdoor admin on every vulnerable device. PWN3D."
+        },
+        {
+          "name": "CVE-2026-142383_FG-IR-26-280",
+          "url": "https://github.com/I3IT/CVE-2026-142383_FG-IR-26-280",
+          "stars": 1,
+          "desc": ""
+        },
+        {
+          "name": "fortiweb-cve-2026-142383-ste",
+          "url": "https://github.com/ansonhsu-ai/fortiweb-cve-2026-142383-ste",
+          "stars": 0,
+          "desc": ""
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    },
+    "CVE-2026-145705": {
+      "cve": "CVE-2026-145705",
+      "sources": [
+        "PoC-in-GitHub"
+      ],
+      "pocs": [
+        {
+          "name": "iis2bleed-exploit",
+          "url": "https://github.com/YOLOP0wn/iis2bleed-exploit",
+          "stars": 48,
+          "desc": "Exploit for CVE-2026-145705 aka iis2bleed"
+        },
+        {
+          "name": "IIS2BLEED",
+          "url": "https://github.com/caveeroo/IIS2BLEED",
+          "stars": 42,
+          "desc": "CVE-2026-145705 PoC. Authorized testing only."
+        },
+        {
+          "name": "CVE-2026-145705-Poc",
+          "url": "https://github.com/Ibonok/CVE-2026-145705-Poc",
+          "stars": 11,
+          "desc": "Poc for CVE-2026-145705 AI slopped "
+        },
+        {
+          "name": "CVE-2026-145705-iis2bleed-Scanner",
+          "url": "https://github.com/shamo0/CVE-2026-145705-iis2bleed-Scanner",
+          "stars": 7,
+          "desc": "Detects the http.sys out-of-bounds read primitive behind CVE-2026-145705 (iis2bleed) over HTTP/2. It confirms the vulnerability fingerprint only"
+        },
+        {
+          "name": "iis2bleed-nemesiis-iocs",
+          "url": "https://github.com/soufianetahiri/iis2bleed-nemesiis-iocs",
+          "stars": 4,
+          "desc": "IOCs for CVE-2026-145705 (IIS2Bleed) and CVE-2026-142748 (NemesIIS), observed in a lab"
+        }
+      ],
+      "ips": [],
+      "domains": [],
+      "hashes": []
+    }
+  }
+}

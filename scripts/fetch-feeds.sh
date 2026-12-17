@@ -394,3 +394,114 @@ else
   echo "[!] Warning: NCSC NZ alerts page unreachable here; keeping existing $DATA_DIR/ncsc_nz.json"
   [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","source":"https://www.ncsc.govt.nz/alerts/","alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
 fi
+
+# ============================================================================
+# 6. CVE -> Known IOCs & Public PoCs (PoC-in-GitHub + optional OTX & ThreatFox)
+# ============================================================================
+echo "[*] Enriching top KEV & Critical CVEs with PoCs and IOCs..."
+IOC_NDJSON="$TMP_DIR/cve_iocs.ndjson"
+: > "$IOC_NDJSON"
+
+TOP_IOC_CVES="$(jq -rn \
+  --slurpfile kev "$DATA_DIR/kev.json" \
+  --slurpfile crit "$DATA_DIR/critical_cves.json" '
+  [
+    ($kev[0].vulnerabilities[0:20] // [] | .[].cveID),
+    ($crit[0].cves[0:15] // [] | .[].cveID)
+  ]
+  | map(select(. != null and startswith("CVE-")))
+  | unique
+  | .[0:30]
+  | .[]
+')"
+
+for cve in $TOP_IOC_CVES; do
+  year="$(printf '%s' "$cve" | cut -d'-' -f2)"
+  pocs_json="[]"
+  ips_json="[]"
+  domains_json="[]"
+  hashes_json="[]"
+  sources_json="[]"
+
+  # 6a. Public GitHub PoCs (no API key required)
+  if curl -fsSL --max-time 6 -A "secnotes-feed-fetcher/1.0" \
+      "https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json" \
+      -o "$TMP_DIR/poc_${cve}.json" 2>/dev/null; then
+    pocs_json="$(jq '
+      (if type == "array" then . else [] end)
+      | sort_by(.stargazers_count // 0) | reverse | .[0:5]
+      | map({name: .name, url: .html_url, stars: (.stargazers_count // 0), desc: (.description // "")})
+    ' "$TMP_DIR/poc_${cve}.json" 2>/dev/null || echo '[]')"
+    if [ "$pocs_json" != "[]" ]; then
+      sources_json="$(jq -n --argjson s "$sources_json" '$s + ["PoC-in-GitHub"]')"
+    fi
+  fi
+
+  # 6b. AlienVault OTX Pulse IOCs (auto-enabled when OTX_API_KEY secret is set)
+  if [ -n "${OTX_API_KEY:-}" ]; then
+    if curl -fsSL --max-time 10 -H "X-OTX-API-KEY: ${OTX_API_KEY}" \
+        "https://otx.alienvault.com/api/v1/indicators/cve/${cve}/general" \
+        -o "$TMP_DIR/otx_${cve}.json" 2>/dev/null; then
+      pulse_ids="$(jq -r '(.pulse_info.pulses // [])[0:5][].id' "$TMP_DIR/otx_${cve}.json" 2>/dev/null || true)"
+      for pid in $pulse_ids; do
+        if curl -fsSL --max-time 8 -H "X-OTX-API-KEY: ${OTX_API_KEY}" \
+            "https://otx.alienvault.com/api/v1/pulses/${pid}/indicators?limit=40" \
+            -o "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null; then
+          p_ips="$(jq '[(.results // [])[] | select(.type == "IPv4") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          p_doms="$(jq '[(.results // [])[] | select(.type == "domain" or .type == "hostname" or .type == "URL") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          p_hash="$(jq '[(.results // [])[] | select(.type == "FileHash-SHA256" or .type == "FileHash-SHA1" or .type == "FileHash-MD5") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          ips_json="$(jq -n --argjson a "$ips_json" --argjson b "$p_ips" '($a + $b) | unique | .[0:40]')"
+          domains_json="$(jq -n --argjson a "$domains_json" --argjson b "$p_doms" '($a + $b) | unique | .[0:40]')"
+          hashes_json="$(jq -n --argjson a "$hashes_json" --argjson b "$p_hash" '($a + $b) | unique | .[0:40]')"
+        fi
+      done
+      if [ "$ips_json" != "[]" ] || [ "$domains_json" != "[]" ] || [ "$hashes_json" != "[]" ]; then
+        sources_json="$(jq -n --argjson s "$sources_json" '$s + ["AlienVault OTX"] | unique')"
+      fi
+    fi
+  fi
+
+  # 6c. abuse.ch ThreatFox IOCs by CVE tag (auto-enabled when ABUSECH_AUTH_KEY secret is set)
+  if [ -n "${ABUSECH_AUTH_KEY:-}" ]; then
+    if curl -fsSL --max-time 10 -X POST \
+        -H "Auth-Key: ${ABUSECH_AUTH_KEY}" \
+        -H "Content-Type: application/json" \
+        -d "{\"query\":\"taginfo\",\"tag\":\"${cve}\",\"limit\":40}" \
+        "https://threatfox-api.abuse.ch/api/v1/" \
+        -o "$TMP_DIR/tf_${cve}.json" 2>/dev/null; then
+      tf_ips="$(jq '[(.data // [])[]? | select(.ioc_type == "ip:port" or .ioc_type == "ip") | (.ioc | split(":")[0])]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      tf_doms="$(jq '[(.data // [])[]? | select(.ioc_type == "domain" or .ioc_type == "url") | .ioc]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      tf_hash="$(jq '[(.data // [])[]? | select(.ioc_type == "sha256_hash" or .ioc_type == "md5_hash") | .ioc]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      ips_json="$(jq -n --argjson a "$ips_json" --argjson b "$tf_ips" '($a + $b) | unique | .[0:40]')"
+      domains_json="$(jq -n --argjson a "$domains_json" --argjson b "$tf_doms" '($a + $b) | unique | .[0:40]')"
+      hashes_json="$(jq -n --argjson a "$hashes_json" --argjson b "$tf_hash" '($a + $b) | unique | .[0:40]')"
+      if [ "$tf_ips" != "[]" ] || [ "$tf_doms" != "[]" ] || [ "$tf_hash" != "[]" ]; then
+        sources_json="$(jq -n --argjson s "$sources_json" '$s + ["ThreatFox"] | unique')"
+      fi
+    fi
+  fi
+
+  if [ "$pocs_json" != "[]" ] || [ "$ips_json" != "[]" ] || [ "$domains_json" != "[]" ] || [ "$hashes_json" != "[]" ]; then
+    jq -nc \
+      --arg cve "$cve" \
+      --argjson pocs "$pocs_json" \
+      --argjson ips "$ips_json" \
+      --argjson domains "$domains_json" \
+      --argjson hashes "$hashes_json" \
+      --argjson sources "$sources_json" \
+      '{cve: $cve, sources: $sources, pocs: $pocs, ips: $ips, domains: $domains, hashes: $hashes}' >> "$IOC_NDJSON"
+  fi
+done
+
+mkdir -p static
+if [ -s "$IOC_NDJSON" ]; then
+  jq -s --arg fetched "$NOW_UTC" '{
+    fetchedAt: $fetched,
+    cves: (map({key: .cve, value: .}) | from_entries)
+  }' "$IOC_NDJSON" > "$DATA_DIR/cve_iocs.json"
+  cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
+  echo "[+] Saved PoC/IOC enrichment for $(jq '.cves | length' "$DATA_DIR/cve_iocs.json") CVEs to $DATA_DIR/cve_iocs.json & static/cve-iocs.json"
+else
+  [ -f "$DATA_DIR/cve_iocs.json" ] || echo '{"fetchedAt":"","cves":{}}' > "$DATA_DIR/cve_iocs.json"
+  cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
+fi
