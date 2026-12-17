@@ -1341,7 +1341,8 @@
       const affected = (d.briefAffected || "").trim();
       const title = (d.briefTitle || "").trim();
       const summary = (d.briefSummary || "").trim().replace(/\s+/g, " ");
-      const url = (d.briefUrl || (cve ? `https://nvd.nist.gov/vuln/detail/${cve}` : "")).trim();
+      const advisoryUrl = (d.briefUrl || "").trim();
+      const overviewUrl = cve ? `${window.location.origin}/cve/?id=${encodeURIComponent(cve)}` : advisoryUrl;
       const inKev = d.briefKev === "true";
       const isRansomware = d.briefRansomware === "true";
       const due = (d.briefDue || "").trim();
@@ -1380,10 +1381,13 @@
       if (epssText) metrics.push(`EPSS ${epssText} (30-day exploit probability)`);
 
       const lines = [headline];
-      if (cve && url) {
-        lines.push(`${cve} — ${url}`);
-      } else if (url) {
-        lines.push(url);
+      if (cve && overviewUrl) {
+        lines.push(`${cve} — ${overviewUrl}`);
+      } else if (overviewUrl) {
+        lines.push(overviewUrl);
+      }
+      if (kind === "ncsc" && cve && advisoryUrl && advisoryUrl !== overviewUrl) {
+        lines.push(`Advisory: ${advisoryUrl}`);
       }
       lines.push("");
       if (affected && affected !== "NCSC NZ / New Zealand Advisory") {
@@ -1399,7 +1403,7 @@
       if (metrics.length > 0) lines.push(`• Scores: ${metrics.join(" | ")}`);
       if (statusParts.length > 0) lines.push(`• Status: ${statusParts.join(" · ")}`);
       if (cve) {
-        lines.push(`• Hunt IOCs (Post-Exploitation): ${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(cve)}`);
+        lines.push(`• Hunt IOCs (Post-Exploitation): ${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(cve)}&mode=ioc`);
       }
       const tplUrl = (d.briefTplUrl || "").trim();
       const tplLabel = (d.briefTplLabel || "Related Software KQL").trim();
@@ -1491,7 +1495,8 @@
             <div><strong>✓ CVE-Confirmed Mode (${escapeHtml(urlCve)}):</strong> Added <code>CveConfirmed</code> &amp; <code>CveConfirmedDetail</code> columns via Defender TVM (<code>DeviceTvmSoftwareVulnerabilities</code>).</div>
             <div style="display:flex; gap:0.4rem;">
               <button type="button" id="cve-enhance-toggle" class="mini-tab active">Switch to Generic Software Query</button>
-              <a class="mini-tab" href="/hunting/builder/?cve=${encodeURIComponent(urlCve)}">⚡ Post-Exploitation IOC Hunt →</a>
+              <a class="mini-tab" href="/cve/?id=${encodeURIComponent(urlCve)}">🔎 CVE Breakdown →</a>
+              <a class="mini-tab" href="/hunting/builder/?cve=${encodeURIComponent(urlCve)}&mode=ioc">⚡ Post-Exploitation IOC Hunt →</a>
             </div>
           `;
           firstWrap.parentNode.insertBefore(banner, firstWrap);
@@ -1585,15 +1590,18 @@
           const desc = it.affected && it.affected !== "NCSC NZ / New Zealand Advisory"
             ? `${it.affected} — ${it.title || it.summary}`
             : (it.title || it.summary);
+          const overviewLink = it.cve
+            ? `${window.location.origin}/cve/?id=${encodeURIComponent(it.cve)}`
+            : (it.url || "");
           const huntLink = it.cve
             ? (it.tplUrl
               ? `${window.location.origin}${it.tplUrl}?cve=${encodeURIComponent(it.cve)}`
-              : `${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(it.cve)}`)
+              : `${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(it.cve)}&mode=ioc`)
             : "";
           return [
             `• ${head} ${tags.length ? `(${tags.join(" · ")})` : ""}`,
             `  ${desc.slice(0, 175)}${desc.length > 175 ? "..." : ""}`,
-            `  Ref: ${it.url}${huntLink ? ` | Hunt: ${huntLink}` : ""}`
+            `  Overview: ${overviewLink}${huntLink ? ` | Hunt: ${huntLink}` : ""}`
           ].join("\n");
         };
 
