@@ -1,0 +1,73 @@
+{{ define "main" }}
+<div class="tool-shell" id="tool-ip-domain" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}">
+  <div class="page-header" style="margin-bottom:1.1rem;">
+    <div class="article-meta" style="margin-bottom:0.45rem;">
+      <a href="{{ "/tools/" | relURL }}" class="badge badge-cyan">← All Tools</a>
+      <span class="badge badge-cyan">🌐 LIVE LOOKUP · WORKER + RDAP + SHODAN + GREYNOISE</span>
+      <a href="{{ "/tools/email-dns/" | relURL }}" class="badge badge-muted">Email DNS Auditor →</a>
+    </div>
+    <h1>IP &amp; Domain Threat Triage</h1>
+    <p>Instant analyst triage with easy-to-read context tags (<strong>Popular Site, Country, Young Domain, Malicious, Scanner, Open Ports/CVEs</strong>) across AlienVault OTX, abuse.ch ThreatFox &amp; URLhaus, Shodan InternetDB, GreyNoise, RDAP &amp; DNS — plus a 1-click Defender XDR / Sentinel KQL sweep.</p>
+  </div>
+
+  <div class="privacy-banner privacy-live">
+    <strong>🌐 Explicit Network Notice:</strong> Clicking <em>Triage</em> sends <strong>only the IP or domain you enter</strong> to your fail-safe Cloudflare Worker (which queries OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise, RDAP &amp; 1.1.1.1). Private RFC1918 IPs are detected and blocked from external lookup automatically.
+  </div>
+
+  <div class="tool-card-panel">
+    <div class="cve-hero-row">
+      <div class="cve-input-wrap" style="flex:1;">
+        <span class="cve-input-prompt">IOC://</span>
+        <input type="text" id="id-input" placeholder="1.1.1.1  or  microsoft.com  or  defanged 185[.]220[.]101[.]45..." autocomplete="off" spellcheck="false">
+      </div>
+      <button type="button" id="id-run" class="btn-solid cve-go-btn">🔍 Triage</button>
+    </div>
+    <div class="cve-quick-chips" style="margin-top:0.65rem;">
+      <span class="metric-dim mono">Try:</span>
+      <button type="button" class="mini-tab" data-demo-q="1.1.1.1">1.1.1.1 (Benign RIOT)</button>
+      <button type="button" class="mini-tab" data-demo-q="microsoft.com">microsoft.com (Popular)</button>
+      <button type="button" class="mini-tab" data-demo-q="ncsc.govt.nz">ncsc.govt.nz</button>
+      <button type="button" class="mini-tab" data-demo-q="8.8.8.8">8.8.8.8</button>
+    </div>
+  </div>
+
+  <div id="id-status" class="metric-dim mono" style="margin-top:0.75rem;"></div>
+
+  <div id="id-results" class="tool-results is-hidden">
+    <!-- Easy-to-Read Triage Tags Header -->
+    <div class="tool-section-card">
+      <div class="tool-section-head">
+        <div>
+          <span id="id-type-badge" class="badge badge-cyan">IP</span>
+          <h2 id="id-title" class="mono" style="margin:0.35rem 0 0; font-size:1.3rem;">—</h2>
+        </div>
+        <div id="id-pivots" class="tool-inline-pivots"></div>
+      </div>
+
+      <div id="id-tags" class="triage-tag-strip" style="margin-top:0.85rem;"></div>
+      <div id="id-sources-line" class="metric-dim mono" style="margin-top:0.7rem; font-size:0.75rem;"></div>
+    </div>
+
+    <!-- Detail Grid -->
+    <div class="dns-records-grid" id="id-cards"></div>
+
+    <!-- 1-Click Defender XDR / Sentinel KQL Sweep -->
+    <div class="tool-section-card">
+      <div class="tool-section-head">
+        <h3>Defender XDR / Sentinel Sweep KQL</h3>
+        <div style="display:flex; gap:0.45rem; align-items:center;">
+          <div class="mini-tabs" role="group" aria-label="KQL Platform">
+            <button type="button" class="mini-tab active" data-id-plat="xdr">Defender XDR</button>
+            <button type="button" class="mini-tab" data-id-plat="sentinel">Sentinel</button>
+          </div>
+          <button type="button" id="id-copy-kql" class="btn-solid" style="padding:0.3rem 0.7rem; font-size:0.78rem;">⎘ Copy KQL</button>
+        </div>
+      </div>
+      <pre class="builder-code tool-code-box"><code id="id-kql"></code></pre>
+    </div>
+  </div>
+</div>
+
+{{ $js := resources.Get "js/tool-ip-domain.js" | minify | fingerprint }}
+<script defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>
+{{ end }}

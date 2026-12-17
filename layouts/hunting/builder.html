@@ -1,39 +1,68 @@
 {{ define "main" }}
+{{ $kev := .Site.Data.kev }}
+{{ $crit := .Site.Data.critical_cves }}
+{{ $iocMap := (and .Site.Data.cve_iocs .Site.Data.cve_iocs.cves) | default (dict) }}
+{{ $hotCves := slice }}
+{{ if and $kev $kev.vulnerabilities }}
+  {{ range first 4 $kev.vulnerabilities }}
+    {{ if not (in $hotCves .cveID) }}{{ $hotCves = $hotCves | append .cveID }}{{ end }}
+  {{ end }}
+{{ end }}
+{{ if and $crit $crit.cves }}
+  {{ range first 4 $crit.cves }}
+    {{ if and (lt (len $hotCves) 6) (not (in $hotCves .cveID)) }}{{ $hotCves = $hotCves | append .cveID }}{{ end }}
+  {{ end }}
+{{ end }}
+{{ if eq (len $hotCves) 0 }}
+  {{ $hotCves = slice "CVE-2024-1709" "CVE-2021-44228" "CVE-2024-38474" "CVE-2025-29927" }}
+{{ end }}
+
 <div class="cve-hunter-shell" id="cve-hunter" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}" data-ioc-db="{{ "cve-iocs.json" | relURL }}">
   <div class="page-header" style="margin-bottom:1.25rem;">
     <div class="article-meta" style="margin-bottom:0.45rem;">
       <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
-      <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Pre-Made Templates</a>
-      <span class="badge badge-accent">⚡ 1-CLICK CVE → IOC HUNT</span>
+      <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Software Exposure Templates</a>
+      <span class="badge badge-accent">⚡ SINGLE OR BULK CVE → IOC HUNT</span>
+      <span class="badge badge-muted" title="Sends only extracted CVE IDs to your Cloudflare Worker, GHSA, FIRST EPSS, Nuclei & PoC-in-GitHub">🌐 Live Lookup (CVE IDs only)</span>
     </div>
     <h1>CVE → IOC KQL Generator</h1>
-    <p>Drop in a CVE number. Automatically pulls known IOCs (IPs, domains/URLs, hashes, exploit keywords &amp; public PoCs) and outputs a ready-to-paste Defender XDR or Sentinel hunting query.</p>
+    <p>Drop in a single CVE, a comma-separated list, or paste an entire security advisory. Auto-extracts every CVE, pulls live IOCs (IPs, domains/URLs, hashes, exploit paths &amp; PoCs), and outputs one shareable Defender XDR or Sentinel query.</p>
   </div>
 
-  <!-- Single Clean Input Box -->
+  <!-- Single / Comma / Advisory Input Box -->
   <div class="cve-hero-input">
     <div class="cve-hero-row">
       <div class="cve-input-wrap">
         <span class="cve-input-prompt">CVE://</span>
         <input type="text"
                id="kb-cve-input"
-               placeholder="CVE-2026-131524"
+               placeholder="CVE-2024-1709  or  CVE-2024-1709, CVE-2021-44228  or paste advisory text..."
                autocomplete="off"
                spellcheck="false"
-               aria-label="Enter CVE number">
+               aria-label="Enter one or more CVE numbers or paste advisory text">
       </div>
       <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Generate IOC Query</button>
     </div>
 
+    <details class="cve-bulk-drawer" id="kb-bulk-drawer">
+      <summary>📋 Bulk Advisory Mode — paste a full advisory / email / bullet list to auto-extract all CVEs</summary>
+      <div class="cve-bulk-body">
+        <textarea id="kb-bulk-raw" rows="4" placeholder="Paste any NCSC NZ / CISA / vendor advisory, Patch Tuesday bulletin, or newline/comma list of CVEs (up to 15 unique CVEs merged into one KQL hunt)..."></textarea>
+        <div class="cve-bulk-actions">
+          <button type="button" id="kb-bulk-run" class="btn-solid" style="padding:0.35rem 0.78rem; font-size:0.78rem;">⚡ Extract CVEs &amp; Build Unified Hunt</button>
+          <button type="button" id="kb-bulk-clear" class="btn-outline" style="padding:0.35rem 0.78rem; font-size:0.78rem;">Clear</button>
+          <span id="kb-bulk-status" class="metric-dim mono" style="font-size:0.75rem;"></span>
+        </div>
+      </div>
+    </details>
+
     <div class="cve-hero-subbar">
       <div class="cve-quick-chips">
         <span class="metric-dim mono">Hot CVEs:</span>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-131524">CVE-2026-131524</button>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-142383">CVE-2026-142383</button>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-145705">CVE-2026-145705</button>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2024-38474">CVE-2024-38474</button>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2021-44228">CVE-2021-44228</button>
-        <button type="button" class="mini-tab" data-quick-cve="CVE-2024-1709">CVE-2024-1709</button>
+        {{ range $hotCves }}
+          {{ $hasBaked := isset $iocMap . }}
+          <button type="button" class="mini-tab" data-quick-cve="{{ . }}" title="{{ if $hasBaked }}Pre-cached IOCs/PoCs available{{ else }}Click to pull live IOCs{{ end }}">{{ . }}{{ if $hasBaked }} ●{{ end }}</button>
+        {{ end }}
       </div>
       <div class="cve-hero-opts">
         <div class="mini-tabs" role="group" aria-label="Platform">
@@ -57,7 +86,7 @@
     <div class="builder-ide-header">
       <div class="builder-ide-file">
         <span class="status-dot"></span>
-        <span id="kb-filename">Enter a CVE above to generate your IOC hunt query</span>
+        <span id="kb-filename">Enter one or more CVEs above to generate your IOC hunt query</span>
       </div>
       <div class="builder-ide-stats">
         <span class="badge badge-cyan" id="kb-stat-lines">0 lines</span>
@@ -68,6 +97,7 @@
     <div class="builder-ide-toolbar">
       <button type="button" id="kb-copy" class="btn-solid">⎘ Copy KQL</button>
       <button type="button" id="kb-download" class="btn-outline">↓ Download .kql</button>
+      <button type="button" id="kb-share" class="btn-outline" title="Copy shareable link with CVE(s), platform, and lookback">🔗 Copy Share Link</button>
       <div class="cve-pivot-links" id="kb-pivots"></div>
     </div>
 

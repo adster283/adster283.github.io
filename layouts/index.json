@@ -2,6 +2,7 @@
 {{- range site.RegularPages -}}
   {{- $type := "PAGE" -}}
   {{- if eq .Section "guides" -}}{{- $type = "GUIDE" -}}
+  {{- else if eq .Section "tools" -}}{{- $type = "TOOL" -}}
   {{- else if eq .Section "hunting" -}}
     {{- if eq .Params.queryType "template" -}}{{- $type = "TEMPLATE" -}}{{- else -}}{{- $type = "KQL" -}}{{- end -}}
   {{- else if eq .Section "wiki" -}}{{- $type = "WIKI" -}}
@@ -47,8 +48,8 @@
       "type" "KEV"
       "title" (printf "%s — %s %s" .cveID .vendorProject .product)
       "summary" .vulnerabilityName
-      "url" (printf "https://nvd.nist.gov/vuln/detail/%s" .cveID)
-      "external" true
+      "url" (printf "/hunting/builder/?cve=%s" .cveID)
+      "external" false
       "searchText" $searchText
     ) -}}
   {{- end -}}
@@ -60,8 +61,8 @@
       "type" (printf "CVSS %.1f" .cvssScore)
       "title" .cveID
       "summary" (.summary | truncate 140)
-      "url" .url
-      "external" true
+      "url" (printf "/hunting/builder/?cve=%s" .cveID)
+      "external" false
       "searchText" $searchText
     ) -}}
   {{- end -}}

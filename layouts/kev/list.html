@@ -59,7 +59,11 @@
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               <span class="badge badge-cyan">✦ NCSC NZ</span>
               {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
-              {{ if $nzHunt.matched }}<a class="badge badge-accent hunt-jump-pill" href="{{ $nzHunt.url | relURL }}">⚡ {{ $nzHunt.label }}</a>{{ end }}
+              {{ if $a.cveID }}
+                <button type="button" class="badge badge-accent hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $a.cveID }}" data-hunt-template-url="{{ $nzHunt.url | relURL }}" data-hunt-template-label="{{ $nzHunt.label }}" data-hunt-title="{{ $a.title }}">⚡ Hunt</button>
+              {{ else if $nzHunt.matched }}
+                <a class="badge badge-accent hunt-jump-pill" href="{{ $nzHunt.url | relURL }}">⚡ {{ $nzHunt.label }}</a>
+              {{ end }}
             </div>
           </td>
           <td>
@@ -95,7 +99,7 @@
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               {{ if .isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
               {{ if eq .knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
-              <a class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-muted{{ end }} hunt-jump-pill" href="{{ $huntMatch.url | relURL }}" title="Open ready-to-run Defender XDR KQL query">⚡ {{ $huntMatch.label }}</a>
+              <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ .vendorProject }} {{ .product }} — {{ .vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt</button>
             </div>
           </td>
           <td>

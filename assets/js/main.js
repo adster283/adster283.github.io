@@ -832,43 +832,139 @@
     });
   }
 
-  // 11. Command Palette Search Modal (/ or Ctrl+K)
+  // 11. Command Palette Search Modal (/ or Ctrl+K / Cmd+K)
   const modal = document.getElementById("search-modal");
   const modalInput = document.getElementById("search-modal-input");
   const modalResults = document.getElementById("search-modal-results");
   const openBtn = document.getElementById("search-open");
   let indexData = null;
+  let activeIdx = 0;
+
+  const QUICK_COMMANDS = [
+    { type: "ACTION", title: "⚡ CVE → IOC KQL Generator (Single or Bulk Advisory)", summary: "Paste a CVE, comma list, or full advisory to build a Defender/Sentinel IOC hunt", url: "/hunting/builder/", external: false },
+    { type: "TOOL", title: "🔍 IP & Domain Threat Triage", summary: "OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise, RDAP age & country tags", url: "/tools/ip-domain/", external: false },
+    { type: "TOOL", title: "✉ Email Header & .eml Forensics Analyzer (Local)", summary: "100% in-browser hop timeline, SPF/DKIM/DMARC hints & Defender EmailEvents KQL", url: "/tools/email-analyzer/", external: false },
+    { type: "TOOL", title: "🛡 Email DNS Security Auditor (SPF / DKIM / DMARC / MTA-STS)", summary: "Live Cloudflare 1.1.1.1 DoH posture grading & recursive SPF lookup counter", url: "/tools/email-dns/", external: false },
+    { type: "TOOL", title: "🧪 SecChef (CyberChef-Lite · Local)", summary: "Base64, PowerShell -enc, SafeLinks unwrap, JWT decode, IOC defang & timestamps", url: "/tools/secchef/", external: false },
+    { type: "TOOL", title: ".* Regex & KQL Pattern Tester (Local)", summary: "Live log regex matching, SOC presets & 1-click KQL matches regex escaper", url: "/tools/regex/", external: false },
+    { type: "PAGE", title: "🧰 All Analyst Tools", summary: "Browse all local & live SOC utilities", url: "/tools/", external: false },
+    { type: "PAGE", title: "🚨 CISA KEV & NCSC NZ Tracker", summary: "Filterable Known Exploited Vulnerabilities with EPSS & 1-click Hunt", url: "/kev/", external: false }
+  ];
 
   const loadIndex = async () => {
     if (indexData) return indexData;
     try {
       const res = await fetch("/index.json");
-      indexData = await res.json();
+      indexData = res.ok ? await res.json() : [];
     } catch (_) {
       indexData = [];
     }
     return indexData;
   };
 
+  const buildSmartActions = (rawQuery) => {
+    const trimmed = rawQuery.trim();
+    if (!trimmed) return [];
+    const actions = [];
+
+    // Extract one or more CVEs
+    const cveMatches = Array.from(new Set((trimmed.toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || [])));
+    if (cveMatches.length === 1) {
+      actions.push({
+        type: "ACTION",
+        title: `⚡ Hunt ${cveMatches[0]} — Open Live IOC KQL Builder`,
+        summary: "Pull OTX, ThreatFox, Nuclei, PoC-in-GitHub, GHSA & EPSS into a ready-to-run KQL query",
+        url: `/hunting/builder/?cve=${encodeURIComponent(cveMatches[0])}`,
+        external: false
+      });
+    } else if (cveMatches.length > 1) {
+      const list = cveMatches.slice(0, 15);
+      actions.push({
+        type: "ACTION",
+        title: `⚡ Bulk Hunt ${list.length} CVEs (${list.slice(0, 3).join(", ")}${list.length > 3 ? "…" : ""})`,
+        summary: "Merge all extracted CVEs into one unified Defender XDR / Sentinel IOC hunt query",
+        url: `/hunting/builder/?cves=${encodeURIComponent(list.join(","))}`,
+        external: false
+      });
+    }
+
+    // Detect IPv4 or Domain (refang automatically)
+    const refanged = trimmed
+      .replace(/^hxxps?:\/\//i, "")
+      .replace(/^https?:\/\//i, "")
+      .replace(/\[\.\]/g, ".")
+      .replace(/\(\.\)/g, ".")
+      .split("/")[0]
+      .replace(/:\d+$/, "");
+
+    if (/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(refanged)) {
+      actions.push({
+        type: "ACTION",
+        title: `🔍 Triage IP ${refanged} (IP & Domain Tool)`,
+        summary: "Check OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise, RDAP country & generate KQL",
+        url: `/tools/ip-domain/?q=${encodeURIComponent(refanged)}`,
+        external: false
+      });
+    } else if (/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(refanged) && cveMatches.length === 0) {
+      actions.push({
+        type: "ACTION",
+        title: `🔍 Triage Domain ${refanged} (Reputation, Age & Tags)`,
+        summary: "Check domain age, popular site status, country, OTX, ThreatFox & URLhaus",
+        url: `/tools/ip-domain/?q=${encodeURIComponent(refanged)}`,
+        external: false
+      });
+      actions.push({
+        type: "ACTION",
+        title: `🛡 Audit Email DNS for ${refanged} (SPF / DKIM / DMARC)`,
+        summary: "Live Cloudflare 1.1.1.1 DoH check for MX, SPF lookup count, DMARC & MTA-STS",
+        url: `/tools/email-dns/?domain=${encodeURIComponent(refanged)}`,
+        external: false
+      });
+    }
+
+    return actions;
+  };
+
+  const updateActiveItem = () => {
+    if (!modalResults) return;
+    const items = Array.from(modalResults.querySelectorAll(".search-result-item"));
+    items.forEach((el, idx) => {
+      el.classList.toggle("is-active", idx === activeIdx);
+    });
+    if (items[activeIdx]) {
+      items[activeIdx].scrollIntoView({ block: "nearest" });
+    }
+  };
+
   const renderResults = (query) => {
-    if (!modalResults || !indexData) return;
+    if (!modalResults) return;
     const q = query.trim().toLowerCase();
-    const matches = q
-      ? indexData.filter((item) => item.searchText.includes(q)).slice(0, 14)
-      : indexData.slice(0, 8);
+    const smart = buildSmartActions(query);
+    let matches;
+    if (!q) {
+      matches = QUICK_COMMANDS;
+    } else {
+      const terms = q.split(/\s+/).filter(Boolean);
+      const indexed = (indexData || []).filter((item) => terms.every((t) => item.searchText.includes(t))).slice(0, 14);
+      matches = [...smart, ...indexed].slice(0, 16);
+    }
+
+    activeIdx = 0;
 
     if (matches.length === 0) {
-      modalResults.innerHTML = `<div class="search-empty">No matches for "${escapeHtml(query)}"</div>`;
+      modalResults.innerHTML = `<div class="search-empty">No matches for "${escapeHtml(query)}" — try typing a CVE ID, IP, domain, tool, or KQL table</div>`;
       return;
     }
 
-    modalResults.innerHTML = matches.map((item) => {
+    modalResults.innerHTML = matches.map((item, idx) => {
       const ext = item.external ? ' target="_blank" rel="noopener"' : "";
       const badgeClass =
+        item.type === "ACTION" ? "badge-accent" :
+        item.type === "TOOL" ? "badge-cyan" :
         item.type === "KEV" ? "badge-danger" :
         String(item.type).startsWith("CVSS") || item.type === "WIKI" ? "badge-warn" :
-        item.type === "KQL" ? "badge-cyan" : "badge-accent";
-      return `<a class="search-result-item" href="${escapeHtml(item.url)}"${ext}>
+        item.type === "KQL" || item.type === "TEMPLATE" ? "badge-cyan" : "badge-accent";
+      return `<a class="search-result-item${idx === 0 ? " is-active" : ""}" href="${escapeHtml(item.url)}"${ext}>
         <div class="search-result-top">
           <span class="badge ${badgeClass}">${escapeHtml(item.type)}</span>
           <span class="search-result-title">${escapeHtml(item.title)}</span>
@@ -881,9 +977,15 @@
   const openSearch = async () => {
     if (!modal) return;
     modal.classList.add("open");
-    await loadIndex();
     renderResults(modalInput ? modalInput.value : "");
-    if (modalInput) modalInput.focus();
+    if (modalInput) {
+      modalInput.focus();
+      modalInput.select();
+    }
+    await loadIndex();
+    if (modalInput && modalInput.value.trim()) {
+      renderResults(modalInput.value);
+    }
   };
 
   const closeSearch = () => {
@@ -899,16 +1001,197 @@
   }
   if (modalInput) {
     modalInput.addEventListener("input", () => renderResults(modalInput.value));
+    modalInput.addEventListener("keydown", (e) => {
+      const items = modalResults ? Array.from(modalResults.querySelectorAll(".search-result-item")) : [];
+      if (e.key === "ArrowDown" && items.length > 0) {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % items.length;
+        updateActiveItem();
+      } else if (e.key === "ArrowUp" && items.length > 0) {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + items.length) % items.length;
+        updateActiveItem();
+      } else if (e.key === "Enter" && items[activeIdx]) {
+        e.preventDefault();
+        const target = items[activeIdx];
+        if (target.target === "_blank") {
+          window.open(target.href, "_blank", "noopener");
+        } else {
+          window.location.href = target.href;
+        }
+        closeSearch();
+      }
+    });
+  }
+
+  // 12. Dual-Option CVE Hunt Picker Modal (Software Exposure KQL vs Post-Exploitation IOC KQL)
+  const hpModal = document.getElementById("hunt-picker-modal");
+  const hpTitle = document.getElementById("hp-title");
+  const hpSubtitle = document.getElementById("hp-subtitle");
+  const hpTplBadge = document.getElementById("hp-tpl-badge");
+  const hpCopySoft = document.getElementById("hp-copy-software");
+  const hpOpenSoft = document.getElementById("hp-open-software");
+  const hpOpenIoc = document.getElementById("hp-open-ioc");
+  const hpCopyIoc = document.getElementById("hp-copy-ioc");
+  const hpStatus = document.getElementById("hp-status");
+  const hpClose = document.getElementById("hp-close");
+
+  const templateKqlCache = new Map();
+  let quickIocDbCache = null;
+  let hpCurrent = null;
+
+  const setHpStatus = (msg, isError = false) => {
+    if (!hpStatus) return;
+    hpStatus.textContent = msg;
+    hpStatus.classList.toggle("is-error", isError);
+  };
+
+  const fetchTemplateKql = async (url, cve) => {
+    let raw = templateKqlCache.get(url);
+    if (!raw) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Failed to load template");
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const codeEl = doc.querySelector(".code-block-wrap pre code, .code-block-wrap pre, article pre code");
+      if (!codeEl) throw new Error("No KQL block found");
+      raw = codeEl.textContent || "";
+      templateKqlCache.set(url, raw);
+    }
+    if (cve) {
+      return raw.replace(/CVE-\d{4}-X{4,6}/gi, cve);
+    }
+    return raw;
+  };
+
+  const buildQuickPostExploitKql = async (cve) => {
+    if (!quickIocDbCache) {
+      try {
+        const res = await fetch("/cve-iocs.json");
+        if (res.ok) quickIocDbCache = await res.json();
+      } catch (_) {}
+    }
+    const baked = quickIocDbCache && quickIocDbCache.cves && quickIocDbCache.cves[cve] ? quickIocDbCache.cves[cve] : null;
+    const ips = baked && Array.isArray(baked.ips) ? baked.ips : [];
+    const domains = baked && Array.isArray(baked.domains) ? baked.domains : [];
+    const hashes = baked && Array.isArray(baked.hashes) ? baked.hashes : [];
+    const fmt = (arr) => arr.length ? `dynamic([${arr.map((s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(", ")}])` : "dynamic([])";
+
+    const lines = [
+      `// Post-Exploitation IOC & Exposure Hunt for ${cve}`,
+      `// Open /hunting/builder/?cve=${cve} for live OTX + ThreatFox + Nuclei enrichment`,
+      `let Lookback = 30d;`,
+      `let TargetCve = "${cve}";`
+    ];
+    if (ips.length) lines.push(`let KnownIocIPs = ${fmt(ips)};`);
+    if (domains.length) lines.push(`let KnownIocDomains = ${fmt(domains)};`);
+    if (hashes.length) lines.push(`let KnownIocHashes = ${fmt(hashes)};`);
+    lines.push(`union`);
+    const legs = [
+      `(\n    DeviceTvmSoftwareVulnerabilities\n    | where CveId =~ TargetCve\n    | project EventTime = datetime(null), DeviceId, DeviceName, Signal = "Vulnerable (TVM CVE)", Indicator = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")")\n)`
+    ];
+    if (ips.length || domains.length) {
+      const c = [];
+      if (ips.length) c.push("RemoteIP in (KnownIocIPs)");
+      if (domains.length) c.push("RemoteUrl has_any (KnownIocDomains)");
+      legs.push(`(\n    DeviceNetworkEvents\n    | where Timestamp > ago(Lookback)\n    | where ${c.join(" or ")}\n    | project EventTime = Timestamp, DeviceId, DeviceName, Signal = "Known IOC hit (Network)", Indicator = strcat(RemoteIP, " | ", RemoteUrl)\n)`);
+    }
+    if (hashes.length) {
+      legs.push(`(\n    DeviceProcessEvents\n    | where Timestamp > ago(Lookback)\n    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)\n    | project EventTime = Timestamp, DeviceId, DeviceName, Signal = "Known IOC hit (Process Hash)", Indicator = strcat(FileName, " [", SHA256, "]")\n)`);
+    }
+    legs.push(`(\n    AlertInfo\n    | where Timestamp > ago(Lookback)\n    | where Title contains TargetCve\n    | join kind=inner (AlertEvidence | where Timestamp > ago(Lookback) and isnotempty(DeviceId) | summarize by AlertId, DeviceId) on AlertId\n    | project EventTime = Timestamp, DeviceId, DeviceName = "", Signal = "Related Defender Alert", Indicator = Title\n)`);
+    lines.push(legs.join(",\n"));
+    lines.push(`| summarize Signals = make_set(Signal), Indicators = make_set(Indicator, 15), LastSeen = max(EventTime) by DeviceId, DeviceName`);
+    lines.push(`| order by LastSeen desc`);
+    return { kql: lines.join("\n"), iocCount: ips.length + domains.length + hashes.length };
+  };
+
+  const openHuntPicker = (btn) => {
+    if (!hpModal) return;
+    const cve = (btn.dataset.huntCve || "").trim();
+    const tplUrl = btn.dataset.huntTemplateUrl || "/hunting/templates/master-software-cve-exposure-template/";
+    const tplLabel = btn.dataset.huntTemplateLabel || "Exposure Template";
+    const title = btn.dataset.huntTitle || "";
+    hpCurrent = { cve, tplUrl, tplLabel, title };
+
+    if (hpTitle) hpTitle.textContent = cve || "CVE Hunt";
+    if (hpSubtitle) hpSubtitle.textContent = title;
+    if (hpTplBadge) hpTplBadge.textContent = tplLabel;
+    if (hpOpenSoft) hpOpenSoft.href = tplUrl;
+    if (hpOpenIoc) hpOpenIoc.href = `/hunting/builder/?cve=${encodeURIComponent(cve)}`;
+    setHpStatus("");
+    hpModal.classList.add("open");
+  };
+
+  const closeHuntPicker = () => {
+    if (hpModal) hpModal.classList.remove("open");
+  };
+
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest("[data-hunt-trigger]");
+    if (trigger) {
+      e.preventDefault();
+      openHuntPicker(trigger);
+    }
+  });
+
+  if (hpClose) hpClose.addEventListener("click", closeHuntPicker);
+  if (hpModal) {
+    hpModal.addEventListener("click", (e) => {
+      if (e.target === hpModal) closeHuntPicker();
+    });
+  }
+
+  if (hpCopySoft) {
+    hpCopySoft.addEventListener("click", async () => {
+      if (!hpCurrent) return;
+      const orig = hpCopySoft.textContent;
+      hpCopySoft.textContent = "⏳ Loading KQL...";
+      try {
+        const kql = await fetchTemplateKql(hpCurrent.tplUrl, hpCurrent.cve);
+        await navigator.clipboard.writeText(kql);
+        hpCopySoft.textContent = "✓ Copied Software KQL!";
+        setHpStatus(`Copied ${hpCurrent.tplLabel} exposure & running-software KQL (${kql.split("\n").length} lines).`);
+        setTimeout(() => { hpCopySoft.textContent = orig; }, 1800);
+      } catch (_) {
+        hpCopySoft.textContent = orig;
+        setHpStatus("Could not copy automatically — click Open Template to view and copy.", true);
+      }
+    });
+  }
+
+  if (hpCopyIoc) {
+    hpCopyIoc.addEventListener("click", async () => {
+      if (!hpCurrent) return;
+      const orig = hpCopyIoc.textContent;
+      hpCopyIoc.textContent = "⏳ Building KQL...";
+      try {
+        const { kql, iocCount } = await buildQuickPostExploitKql(hpCurrent.cve);
+        await navigator.clipboard.writeText(kql);
+        hpCopyIoc.textContent = "✓ Copied IOC KQL!";
+        setHpStatus(
+          iocCount > 0
+            ? `Copied post-exploitation KQL with ${iocCount} pre-cached IOCs (or open Live IOC Builder for live OTX/ThreatFox/Nuclei).`
+            : `Copied baseline post-exploitation KQL for ${hpCurrent.cve} (open Live IOC Builder to pull live OTX/ThreatFox/Nuclei IOCs).`
+        );
+        setTimeout(() => { hpCopyIoc.textContent = orig; }, 1800);
+      } catch (_) {
+        hpCopyIoc.textContent = orig;
+        setHpStatus("Clipboard copy blocked — click Open Live IOC Builder instead.", true);
+      }
+    });
   }
 
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     const inInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
-    if ((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !inInput)) {
+    if ((e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !inInput)) {
       e.preventDefault();
+      if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
       openSearch();
-    } else if (e.key === "Escape" && modal && modal.classList.contains("open")) {
-      closeSearch();
+    } else if (e.key === "Escape") {
+      if (modal && modal.classList.contains("open")) closeSearch();
+      if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
     }
   });
 })();
