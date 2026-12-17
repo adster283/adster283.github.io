@@ -1,0 +1,80 @@
+{{ define "main" }}
+{{ $isTemplate := eq .Params.queryType "template" }}
+<div class="single-layout single-layout-wide">
+  <article class="article-wrap article-wrap-wide prose">
+    <div class="article-meta article-meta-bar">
+      <div class="article-meta-left">
+        {{ if $isTemplate }}
+          <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-accent">← Hunting Templates</a>
+          <a href="{{ "/hunting/" | relURL }}" class="badge badge-muted">All Hunting</a>
+        {{ else }}
+          <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
+        {{ end }}
+        {{ with .Params.category }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+        {{ with .Params.severity }}
+          <span class="badge {{ if eq . "critical" }}badge-danger{{ else if eq . "high" }}badge-warn{{ else }}badge-muted{{ end }}">{{ upper . }}</span>
+        {{ end }}
+        {{ with .Params.lookback }}<span class="badge badge-cyan">Lookback: {{ . }}</span>{{ end }}
+        <span>{{ .Date.Format "2006-01-02" }}</span>
+      </div>
+      <button type="button" id="quick-copy-kql" class="btn-solid" style="padding:0.28rem 0.7rem; font-size:0.74rem;" title="Copy KQL query directly to clipboard">⎘ Copy KQL</button>
+    </div>
+
+    <h1>{{ .Title }}</h1>
+
+    <div class="hunt-meta-box">
+      {{ with .Params.templatePattern }}
+      <div>
+        <span class="hunt-meta-label">Pattern</span>
+        <span class="badge badge-accent">{{ . }}</span>
+      </div>
+      {{ end }}
+      {{ with .Params.platform }}
+      <div>
+        <span class="hunt-meta-label">Platform</span>
+        {{ range . }}<span class="badge badge-muted" style="margin-right:0.25rem;">{{ . }}</span>{{ end }}
+      </div>
+      {{ end }}
+      {{ with .Params.tables }}
+      <div>
+        <span class="hunt-meta-label">KQL Tables ({{ len . }})</span>
+        {{ range . }}<span class="badge badge-cyan" style="margin:0 0.25rem 0.25rem 0;">{{ . }}</span>{{ end }}
+      </div>
+      {{ end }}
+      {{ with .Params.cve }}
+      <div>
+        <span class="hunt-meta-label">CVE / Reference</span>
+        {{ range . }}
+          <span class="badge badge-danger" style="margin:0 0.25rem 0.25rem 0;">{{ . }}</span>
+          {{ if findRE `^CVE-\d{4}-\d+$` . }}
+            <span class="epss-pill epss-na" style="margin:0 0.35rem 0.25rem 0;" data-epss-cve="{{ . }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
+          {{ end }}
+        {{ end }}
+      </div>
+      {{ end }}
+      {{ with .Params.mitre }}
+      <div>
+        <span class="hunt-meta-label">MITRE ATT&amp;CK</span>
+        {{ range . }}<span class="badge badge-accent" style="margin-right:0.25rem;">{{ . }}</span>{{ end }}
+      </div>
+      {{ end }}
+    </div>
+
+    {{ .Content }}
+
+    {{ with .Params.tags }}
+    <div class="article-meta" style="margin-top:2rem; padding-top:1rem; border-top:1px solid var(--border);">
+      <span>Tags:</span>
+      {{ range . }}<a class="badge badge-muted" href="{{ printf "/tags/%s/" (. | urlize) | relURL }}">#{{ . }}</a>{{ end }}
+    </div>
+    {{ end }}
+  </article>
+
+  {{ if .TableOfContents }}
+  <aside class="toc-sidebar" aria-label="On this page">
+    <div class="sidebar-label">On this page</div>
+    {{ .TableOfContents }}
+  </aside>
+  {{ end }}
+</div>
+{{ end }}

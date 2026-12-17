@@ -1,0 +1,64 @@
+{{- $text := lower . -}}
+{{- $url := "/hunting/templates/master-software-cve-exposure-template/" -}}
+{{- $label := "Hunt Template" -}}
+{{- $matched := false -}}
+
+{{- if findRE `(fortinet|fortigate|fortiweb|forticlient|fortios|fortimanager|fortianalyzer)` $text -}}
+  {{- $url = "/hunting/templates/fortinet-forticlient-edge-exposure-report/" -}}
+  {{- $label = "Fortinet KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(cisco|anyconnect|secure firewall|ios xe|catalyst)` $text -}}
+  {{- $url = "/hunting/templates/cisco-secure-client-edge-exposure-report/" -}}
+  {{- $label = "Cisco KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(ivanti|pulse secure|connect secure|mobileiron|landesk)` $text -}}
+  {{- $url = "/hunting/templates/ivanti-epm-vpn-exposure-report/" -}}
+  {{- $label = "Ivanti KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(citrix|netscaler|xenapp|xendesktop|session recording)` $text -}}
+  {{- $url = "/hunting/templates/citrix-workspace-netscaler-exposure-report/" -}}
+  {{- $label = "Citrix KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(vmware|esxi|vcenter|vmtools)` $text -}}
+  {{- $url = "/hunting/templates/vmware-broadcom-exposure-report/" -}}
+  {{- $label = "VMware KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(internet information services|\biis\b|exchange server|sharepoint)` $text -}}
+  {{- $url = "/hunting/templates/microsoft-iis-exchange-sharepoint-exposure-report/" -}}
+  {{- $label = "IIS/Exchange KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(apache|tomcat|httpd|activemq|ofbiz)` $text -}}
+  {{- $url = "/hunting/templates/apache-httpd-tomcat-exposure-report/" -}}
+  {{- $label = "Apache KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(adobe|acrobat|coldfusion)` $text -}}
+  {{- $url = "/hunting/templates/adobe-acrobat-reader-exposure-report/" -}}
+  {{- $label = "Adobe KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(openssl|libssl|libcrypto|boringssl)` $text -}}
+  {{- $url = "/hunting/templates/openssl-exposure-and-activity-report/" -}}
+  {{- $label = "OpenSSL KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(\bjava\b|\bjdk\b|\bjre\b|log4j|openjdk)` $text -}}
+  {{- $url = "/hunting/templates/java-log4j-exposure-and-activity-report/" -}}
+  {{- $label = "Java/JVM KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(7-zip|7zip)` $text -}}
+  {{- $url = "/hunting/templates/7zip-archive-exposure-and-activity-report/" -}}
+  {{- $label = "7-Zip KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(\bcurl\b|libcurl)` $text -}}
+  {{- $url = "/hunting/templates/curl-libcurl-exposure-and-activity-report/" -}}
+  {{- $label = "cURL KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(screenconnect|connectwise|n-able|n-central|simplehelp|anydesk|teamviewer|openssh)` $text -}}
+  {{- $url = "/hunting/templates/rmm-and-remote-access-exposure-report/" -}}
+  {{- $label = "RMM/SSH KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(microsoft|windows|adfs|sccm|\.net framework)` $text -}}
+  {{- $url = "/hunting/templates/windows-server-core-services-exposure-report/" -}}
+  {{- $label = "Windows KQL" -}}
+  {{- $matched = true -}}
+{{- end -}}
+
+{{- return (dict "url" $url "label" $label "matched" $matched) -}}

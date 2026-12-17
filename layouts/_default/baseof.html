@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ if .IsHome }}{{ .Site.Title }} — Security Guides, KQL Hunting & KEV Feed{{ else }}{{ .Title }} · {{ .Site.Title }}{{ end }}</title>
+  <meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ with .Summary }}{{ . | plainify | truncate 160 }}{{ else }}{{ .Site.Params.tagline }}{{ end }}{{ end }}">
+  <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }} RSS" href="{{ "/index.xml" | relURL }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    (function(){
+      var saved = localStorage.getItem("secnotes-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    })();
+  </script>
+  {{ $css := resources.Get "css/main.css" | minify | fingerprint }}
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ "/" | relURL }}">
+        <span class="brand-prompt">~/</span>{{ .Site.Title }}<span class="brand-cursor" aria-hidden="true"></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        {{ $current := . }}
+        {{ range .Site.Menus.main }}
+          {{ $isActive := or ($current.IsMenuCurrent "main" .) ($current.HasMenuCurrent "main" .) (and (eq .URL "/") $current.IsHome) (and (ne .URL "/") (hasPrefix $current.RelPermalink .URL)) }}
+          <a class="nav-link{{ if $isActive }} active{{ end }}" href="{{ .URL | relURL }}">{{ .Name }}</a>
+        {{ end }}
+      </nav>
+
+      <div class="header-actions">
+        <button id="search-open" class="search-trigger" type="button" title="Search (Press / or Ctrl+K)">
+          <span>Search</span>
+          <kbd>/</kbd>
+        </button>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
+        <a class="icon-btn hide-mobile" href="{{ "/index.xml" | relURL }}" title="RSS Feed" aria-label="RSS Feed">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+        </a>
+        <button id="nav-toggle" class="icon-btn mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Mobile navigation">
+      <div class="container mobile-nav-inner">
+        {{ $current := . }}
+        {{ range .Site.Menus.main }}
+          {{ $isActive := or ($current.IsMenuCurrent "main" .) ($current.HasMenuCurrent "main" .) (and (eq .URL "/") $current.IsHome) (and (ne .URL "/") (hasPrefix $current.RelPermalink .URL)) }}
+          <a class="mobile-nav-link{{ if $isActive }} active{{ end }}" href="{{ .URL | relURL }}">{{ .Name }}</a>
+        {{ end }}
+        <a class="mobile-nav-link" href="{{ "/kev/" | relURL }}">CISA KEV Tracker</a>
+        <a class="mobile-nav-link" href="{{ "/hunting/templates/" | relURL }}">Hunting Templates</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    {{ $isWide := or (eq .Section "wiki") (and .IsPage (or (eq .Section "guides") (eq .Section "hunting"))) }}
+    <div class="container{{ if $isWide }} container-wide{{ end }}">
+      {{ block "main" . }}{{ end }}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>~/{{ .Site.Title }} · Static Hugo build · Zero runtime bloat</span>
+      <div class="footer-links">
+        <a href="{{ "/kev/" | relURL }}">CISA KEV</a>
+        <a href="{{ "/wiki/" | relURL }}">Wiki</a>
+        <a href="{{ "/hunting/templates/" | relURL }}">Templates</a>
+        <a href="{{ "/tags/" | relURL }}">Tags</a>
+        <a href="{{ "/index.xml" | relURL }}">RSS</a>
+        <a href="{{ .Site.Params.repoURL }}" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Command Palette Search Modal -->
+  <div id="search-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Search site">
+    <div class="search-dialog">
+      <div class="search-input-row">
+        <span class="prompt">&gt;</span>
+        <input id="search-modal-input" type="search" placeholder="Search guides, KQL queries, CVEs, tables, projects..." autocomplete="off">
+        <kbd>ESC</kbd>
+      </div>
+      <div id="search-modal-results" class="search-results"></div>
+    </div>
+  </div>
+
+  {{ $js := resources.Get "js/main.js" | minify | fingerprint }}
+  <script defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>
+
+  {{ if .Store.Get "hasMermaid" }}
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    const blocks = Array.from(document.querySelectorAll('.mermaid'));
+    blocks.forEach((el) => el.setAttribute('data-source', el.textContent));
+    const renderDiagrams = async (theme) => {
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: theme === 'light' ? 'default' : 'dark',
+        securityLevel: 'loose'
+      });
+      for (const el of blocks) {
+        el.removeAttribute('data-processed');
+        el.textContent = el.getAttribute('data-source');
+      }
+      await mermaid.run({ nodes: blocks });
+    };
+    renderDiagrams(document.documentElement.getAttribute('data-theme') || 'dark');
+    window.addEventListener('secnotes:themechange', (e) => renderDiagrams(e.detail.theme));
+  </script>
+  {{ end }}
+</body>
+</html>

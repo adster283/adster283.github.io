@@ -1,19 +1,38 @@
-# adster283.github.io
+# secnotes (`adster283.github.io`)
 
-Personal Security & Cloud Engineering Knowledge Base, Blog, and Project Log built with **Hugo** + **E25DX** (zero `npm` / Node.js dependencies).
+Static security knowledge base, Defender/Sentinel KQL hunting library, homelab project logs, and automated CISA KEV + security news feed.
+
+Built with **Hugo** (custom zero-dependency theme, no npm/Node.js, no runtime backend) and deployed to GitHub Pages via GitHub Actions.
 
 ## Structure
 
-- **`content/en/kb/`** — Multi-topic Knowledge Base (each topic is a subfolder synced from Obsidian)
-- **`content/en/blog/`** — Short stories, phishing teardowns, and homelab write-ups
-- **`content/en/projects/`** — Active engineering projects & build logs (e.g., `ctf-platform`)
-- **`content/en/about.md`** — Skills, interests, and links
+- **`content/guides/`** — Multi-chapter technical guides (`everything-email/`, `malware-analysis/`). Add any new folder with an `_index.md` to create a new guide series.
+- **`content/hunting/`** — Microsoft Defender XDR & Sentinel KQL hunting queries with CVE, platform, severity, and KQL table filtering + one-click **Copy KQL**.
+- **`content/projects/`** — Homelab builds and setup guides.
+- **`content/kev/`** — Full CISA KEV tracker view (powered by `data/kev.json`).
+- **`scripts/fetch-feeds.sh`** — Fetches the latest CISA KEV catalog and security news RSS feeds (BleepingComputer, The Hacker News, CISA, MSRC) at build time. Runs automatically on push and every 6 hours via `.github/workflows/hugo.yml`.
 
-## Syncing Notes from Obsidian
+## Adding Content
 
-1. Add any public Obsidian folder to `obsidian-sync.json` under `kbTopics`.
-2. Run:
-   ```powershell
-   .\sync-obsidian.ps1 -Push
-   ```
-3. GitHub Actions builds Hugo and deploys to `https://adster283.github.io/` in ~20 seconds.
+All content lives directly in this repo (edit in VS Code or via CLI):
+
+```bash
+# New KQL hunting query (uses archetypes/hunting.md)
+hugo new hunting/cve-2026-xxxxx-hunt.md
+
+# New project or setup guide (uses archetypes/projects.md)
+hugo new projects/my-homelab-setup.md
+
+# New guide chapter (uses archetypes/guides.md)
+hugo new guides/my-topic/01-intro.md
+```
+
+## Local Preview
+
+```bash
+# Optional: refresh KEV & security news feeds locally
+./scripts/fetch-feeds.sh data
+
+# Run Hugo dev server
+hugo server -D
+```

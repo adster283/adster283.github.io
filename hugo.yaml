@@ -1,62 +1,43 @@
 baseURL: https://adster283.github.io/
-theme: E25DX
-
+languageCode: en-us
+title: secnotes
 enableGitInfo: true
 enableRobotsTXT: true
 
-disableKinds: [ taxonomy, term ]
+outputs:
+  home:
+    - HTML
+    - RSS
+    - JSON
 
-defaultContentLanguage: en
+taxonomies:
+  tag: tags
 
-languages:
-  en:
-    weight: 1
-    languageName: English
-    languageCode: en-US
-    contentDir: content/en
-    title: Adam's SecNotes
-    params:
-      description: Security Knowledge Base, Field Stories, and Homelab Projects
-    menus:
-      main:
-        - name: Home
-          url: /
-          identifier: home
-          weight: 1
-          params:
-            icon: home
-        - name: Knowledge Base
-          url: /kb/
-          identifier: kb
-          weight: 2
-          params:
-            icon: menu_book
-        - name: Blog
-          url: /blog/
-          identifier: blog
-          weight: 3
-          params:
-            icon: news
-        - name: Projects
-          url: /projects/
-          identifier: projects
-          weight: 4
-          params:
-            icon: rocket_launch
-        - name: About
-          url: /about/
-          identifier: about
-          weight: 5
-          params:
-            icon: account_circle
-
-services:
-  googleAnalytics:
-    ID: ~
+menus:
+  main:
+    - name: Home
+      url: /
+      weight: 1
+    - name: Guides
+      url: /guides/
+      weight: 2
+    - name: Hunting
+      url: /hunting/
+      weight: 3
+    - name: Wiki
+      url: /wiki/
+      weight: 4
+    - name: Projects
+      url: /projects/
+      weight: 5
 
 markup:
   highlight:
-    noClasses: false
+    codeFences: true
+    guessSyntax: true
+    noClasses: true
+    style: github-dark
+    tabWidth: 2
   goldmark:
     renderer:
       unsafe: true
@@ -65,25 +46,14 @@ markup:
         block: true
         title: true
   tableOfContents:
-    pre: <nav id="TableOfContents" aria-label="Table of Contents">
-    post: </nav>
+    startLevel: 2
+    endLevel: 3
+    ordered: false
 
 params:
-  project:
-    startYear: 2026
-    presentYear: 2026
-    repo:
-      main: https://github.com/adster283/adster283.github.io
-    themeColor:
-      light: '#ffffff'
-      dark: '#101010'
-
-  author:
-    name: Adam
-    url: https://github.com/adster283
-
-  pagination:
-    size: 12
-
-  enableOGXSEO: false
-  enablePageFind: false
+  tagline: "Security feeds, technical guides, Defender/Sentinel KQL hunting queries, and homelab builds."
+  repoURL: "https://github.com/adster283/adster283.github.io"
+  kevLimitHome: 12
+  critCveLimitHome: 10
+  newsLimitHome: 12
+  breachLimitHome: 10

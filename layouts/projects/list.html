@@ -1,0 +1,31 @@
+{{ define "main" }}
+<div class="page-header">
+  <h1>{{ .Title }}</h1>
+  {{ with .Description }}<p>{{ . }}</p>{{ end }}
+</div>
+
+{{ if gt (len .RegularPages) 0 }}
+<div class="card-grid">
+  {{ range .RegularPages.ByDate.Reverse }}
+  <a class="feed-card" href="{{ .RelPermalink }}">
+    <div class="feed-card-meta">
+      <span class="badge badge-accent">{{ upper (.Params.status | default "PROJECT") }}</span>
+      <span>{{ .Date.Format "2006-01-02" }}</span>
+    </div>
+    <h2 class="feed-card-title">{{ .Title }}</h2>
+    <p class="feed-card-summary">{{ .Params.summary | default (.Summary | plainify | truncate 160) }}</p>
+    {{ with .Params.stack }}
+    <div class="feed-card-meta" style="margin-top:0.65rem; margin-bottom:0;">
+      {{ range . }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+    </div>
+    {{ end }}
+  </a>
+  {{ end }}
+</div>
+{{ else }}
+<div class="empty-terminal">
+  <div class="cmd">$ ls -la content/projects/</div>
+  <div>No projects or setup guides published yet. Add a Markdown file in <code>content/projects/</code> (or run <code>hugo new projects/my-build.md</code>) to publish here.</div>
+</div>
+{{ end }}
+{{ end }}

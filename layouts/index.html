@@ -1,0 +1,418 @@
+{{ define "main" }}
+{{ $kev := .Site.Data.kev }}
+{{ $crit := .Site.Data.critical_cves }}
+{{ $news := .Site.Data.secnews }}
+{{ $breaches := .Site.Data.breaches }}
+{{ $guideSections := (site.GetPage "/guides").Sections }}
+{{ $huntingPages := (where site.RegularPages "Section" "hunting").ByDate.Reverse }}
+{{ $templatePages := where $huntingPages "Params.queryType" "template" }}
+{{ $standardHunts := where $huntingPages "Params.queryType" "ne" "template" }}
+{{ $projectPages := (where site.RegularPages "Section" "projects").ByDate.Reverse }}
+{{ $guidePages := where site.RegularPages "Section" "guides" }}
+
+{{ $freshKevs := slice }}
+{{ if and $kev $kev.vulnerabilities }}
+  {{ $freshKevs = where $kev.vulnerabilities "isFresh48h" true }}
+{{ end }}
+
+<!-- Breaking / Flash Alert Notification Banner (cycles non-browser KEVs & CVSS 9.5+ released in last 8h) -->
+{{ $browserRe := `(?i)(google chrome|chromium|microsoft edge|mozilla firefox|apple safari|opera browser|brave browser|vivaldi|webkit|blink in google|v8 in google|dawn in google)` }}
+{{ $tickerItems := slice }}
+{{ if and $crit $crit.cves }}
+  {{ range first 25 $crit.cves }}
+    {{ if not (findRE $browserRe .summary) }}
+      {{ $tickerItems = $tickerItems | append (dict
+        "kind" (cond .inKev "KEV + CVSS" "CVSS")
+        "cveID" .cveID
+        "score" (printf "%.1f" .cvssScore)
+        "epss" (.epss | default "")
+        "epssPct" (.epssPct | default "")
+        "inKev" .inKev
+        "summary" (.summary | truncate 135)
+        "publishedAt" .publishedAt
+        "url" .url
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+{{ if and $kev $kev.vulnerabilities }}
+  {{ $kevRel := $kev.dateReleased | default "" }}
+  {{ $kevRelDate := cond (ge (len $kevRel) 10) (substr $kevRel 0 10) "" }}
+  {{ range first 15 $kev.vulnerabilities }}
+    {{ $kevText := printf "%s %s %s" .vendorProject .product .vulnerabilityName }}
+    {{ if not (findRE $browserRe $kevText) }}
+      {{ $ts := cond (and (ne $kevRel "") (eq .dateAdded $kevRelDate)) $kevRel (printf "%sT12:00:00Z" .dateAdded) }}
+      {{ $tickerItems = $tickerItems | append (dict
+        "kind" "KEV"
+        "cveID" .cveID
+        "score" ""
+        "epss" (.epss | default "")
+        "epssPct" (.epssPct | default "")
+        "inKev" true
+        "summary" (printf "%s %s — %s" .vendorProject .product .vulnerabilityName | truncate 135)
+        "publishedAt" $ts
+        "url" (printf "https://nvd.nist.gov/vuln/detail/%s" .cveID)
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+{{ if gt (len $tickerItems) 0 }}
+<div class="flash-banner" id="flash-banner" role="region" aria-label="Recent high-impact vulnerability alerts" data-items="{{ $tickerItems | jsonify }}">
+  <div class="flash-banner-inner">
+    <div class="flash-label">
+      <span class="flash-pulse" aria-hidden="true"></span>
+      <span id="flash-window-label">FLASH · 8H</span>
+    </div>
+    <a class="flash-content" id="flash-link" href="#" target="_blank" rel="noopener">
+      <span class="flash-badges" id="flash-badges"></span>
+      <span class="flash-cve" id="flash-cve"></span>
+      <span class="flash-text" id="flash-text"></span>
+      <span class="flash-age" id="flash-age"></span>
+    </a>
+    <div class="flash-controls">
+      <span class="flash-counter" id="flash-counter">1 / 1</span>
+      <button type="button" class="flash-btn" id="flash-prev" aria-label="Previous alert" title="Previous">‹</button>
+      <button type="button" class="flash-btn" id="flash-pause" aria-label="Pause cycling" title="Pause / Resume">⏸</button>
+      <button type="button" class="flash-btn" id="flash-next" aria-label="Next alert" title="Next">›</button>
+      <button type="button" class="flash-btn flash-close" id="flash-close" aria-label="Dismiss banner" title="Dismiss">×</button>
+    </div>
+  </div>
+  <div class="flash-progress"><div class="flash-progress-bar" id="flash-progress-bar"></div></div>
+</div>
+{{ end }}
+
+<!-- Compact Terminal Status Bar -->
+<div class="status-bar">
+  <div class="status-cmd">
+    <span class="prompt">$</span>
+    <span>secnotes --radar=live --kev=48h --cvss=&gt;=9.5</span>
+  </div>
+  <div class="status-metrics">
+    <span><span class="status-dot status-dot-danger"></span>KEV (48h): <strong>{{ len $freshKevs }}</strong> <span class="metric-dim">/ {{ with $kev.totalCount }}{{ . }}{{ else }}—{{ end }}</span></span>
+    <span><span class="status-dot status-dot-warn"></span>CVSS 9.5+: <strong>{{ with $crit.count }}{{ . }}{{ else }}0{{ end }}</strong></span>
+    <span>Templates: <strong>{{ len $templatePages }}</strong></span>
+    <span>KQL Hunts: <strong>{{ len $huntingPages }}</strong></span>
+    <span>Guides: <strong>{{ len $guideSections }}</strong> <span class="metric-dim">({{ len $guidePages }}p)</span></span>
+    {{ with $kev.dateReleased }}
+      <span>Synced: <strong>{{ substr . 0 10 }}</strong></span>
+    {{ end }}
+  </div>
+</div>
+
+<!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->
+<section class="radar-grid" aria-label="High-Impact Vulnerability Radar">
+  <!-- Left: Fresh CISA KEVs (Last 1–2 Days) -->
+  <div class="radar-col">
+    <div class="section-head">
+      <h1 class="section-title">
+        <span class="hash">#</span> Fresh CISA KEVs
+        <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ len $freshKevs }} IN LAST 48H{{ else }}LATEST DROPS{{ end }}</span>
+      </h1>
+      <div class="section-controls">
+        {{ if gt (len $freshKevs) 0 }}
+        <div class="mini-tabs" role="group" aria-label="KEV time range">
+          <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ len $freshKevs }})</button>
+          <button type="button" class="mini-tab" data-kev-mode="recent">Latest 20</button>
+        </div>
+        {{ end }}
+        <a class="section-more" href="{{ "/kev/" | relURL }}">All {{ with $kev.vulnerabilities }}{{ len . }}{{ end }} →</a>
+      </div>
+    </div>
+
+    <div class="radar-panel" id="home-kev-panel">
+      {{ if and $kev $kev.vulnerabilities (gt (len $kev.vulnerabilities) 0) }}
+        {{ if eq (len $freshKevs) 0 }}
+        <div class="panel-notice">
+          No new CISA KEV entries added in the last 48 hours (since {{ $kev.cutoff48h }}). Showing the most recent catalog additions:
+        </div>
+        {{ end }}
+        <div class="radar-list">
+          {{ $showFreshOnly := gt (len $freshKevs) 0 }}
+          {{ range $idx, $v := first 20 $kev.vulnerabilities }}
+          {{ $hiddenInitially := and $showFreshOnly (not $v.isFresh48h) }}
+          {{ $huntMatch := partial "match-hunt-query.html" (printf "%s %s %s" $v.vendorProject $v.product $v.vulnerabilityName) }}
+          <div class="radar-item kev-home-item{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">
+            <div class="radar-item-top">
+              <div class="radar-item-ids">
+                <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
+                <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}EPSS {{ $v.epssPct }}{{ else }}EPSS …{{ end }}</span>
+                {{ if $v.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+                {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
+                {{ if $huntMatch.matched }}<a class="badge badge-accent hunt-jump-pill" href="{{ $huntMatch.url | relURL }}" title="Open ready-to-run Defender XDR KQL query">⚡ {{ $huntMatch.label }} →</a>{{ end }}
+              </div>
+              <span class="radar-date" title="Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}">Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}</span>
+            </div>
+            <div class="radar-item-vendor">
+              <strong>{{ $v.vendorProject }}</strong> <span class="metric-dim">/</span> {{ $v.product }}
+            </div>
+            <div class="radar-item-desc">{{ $v.shortDescription }}</div>
+          </div>
+          {{ end }}
+        </div>
+      {{ else }}
+        <div class="empty-terminal" style="border:none;">
+          <div class="cmd">$ ./scripts/fetch-feeds.sh data</div>
+          <div>KEV feed data populates automatically on build.</div>
+        </div>
+      {{ end }}
+    </div>
+  </div>
+
+  <!-- Right: Latest Critical CVEs (CVSS 9.5–10.0) -->
+  <div class="radar-col">
+    <div class="section-head">
+      <h2 class="section-title">
+        <span class="hash">#</span> Critical CVEs
+        <span class="badge badge-warn">CVSS 9.5–10.0</span>
+      </h2>
+      <div class="section-controls">
+        <div class="mini-tabs" role="group" aria-label="CVSS filter">
+          <button type="button" class="mini-tab active" data-cvss-filter="all">All 9.5+</button>
+          <button type="button" class="mini-tab" data-cvss-filter="9.8">9.8+</button>
+          <button type="button" class="mini-tab" data-cvss-filter="kev">In KEV</button>
+          <button type="button" class="mini-tab" data-cvss-nobrowsers="toggle" title="Hide auto-patching browsers (Chrome, Firefox, Edge, Safari)">No Browsers</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="radar-panel" id="home-cvss-panel">
+      {{ if and $crit $crit.cves (gt (len $crit.cves) 0) }}
+        <div class="radar-list">
+          {{ range first (site.Params.critCveLimitHome | default 15) $crit.cves }}
+          {{ $isBrowser := gt (len (findRE $browserRe .summary)) 0 }}
+          {{ $cveHunt := partial "match-hunt-query.html" .summary }}
+          <div class="radar-item cvss-home-item" data-score="{{ printf "%.1f" .cvssScore }}" data-inkev="{{ if .inKev }}true{{ else }}false{{ end }}" data-browser="{{ if $isBrowser }}true{{ else }}false{{ end }}">
+            <div class="radar-item-top">
+              <div class="radar-item-ids">
+                <span class="cvss-pill {{ if ge .cvssScore 9.8 }}cvss-max{{ else }}cvss-high{{ end }}">{{ printf "%.1f" .cvssScore }}</span>
+                <a class="kev-cve" href="{{ .url }}" target="_blank" rel="noopener">{{ .cveID }}</a>
+                <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
+                {{ if .inKev }}<span class="badge badge-danger">IN KEV</span>{{ end }}
+                {{ if $cveHunt.matched }}<a class="badge badge-accent hunt-jump-pill" href="{{ $cveHunt.url | relURL }}" title="Open ready-to-run Defender XDR KQL query">⚡ {{ $cveHunt.label }} →</a>{{ end }}
+                {{ with .cwes }}{{ with index . 0 }}<span class="badge badge-muted">{{ . }}</span>{{ end }}{{ end }}
+              </div>
+              <span class="radar-date">{{ .date }}</span>
+            </div>
+            <div class="radar-item-desc">{{ .summary }}</div>
+          </div>
+          {{ end }}
+        </div>
+        <div id="cvss-empty" class="empty-terminal" style="display:none; border:none;">
+          <div class="cmd">$ jq '.cves[] | select(...)'</div>
+          <div>No CVEs in this window matched that filter.</div>
+        </div>
+      {{ else }}
+        <div class="empty-terminal" style="border:none;">
+          <div class="cmd">$ ./scripts/fetch-feeds.sh data</div>
+          <div>High-impact CVEs (CVSS 9.5+) will populate from NVD &amp; GitHub Advisories on the next build.</div>
+        </div>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+<!-- 2. Threat Intel Wire: Latest Hacks & Breaches + Security News Wire -->
+<section class="wire-grid" aria-label="Latest Hacks and Security News">
+  <!-- Left: Latest Hacks & Breaches -->
+  <div class="wire-col">
+    <div class="section-head">
+      <h2 class="section-title">
+        <span class="hash">#</span> Latest Hacks &amp; Breaches
+        <span class="badge badge-danger">INCIDENTS</span>
+      </h2>
+      <div class="section-controls">
+        <div class="mini-tabs" role="group" aria-label="Breach feed view">
+          <button type="button" class="mini-tab active" data-breach-tab="stories">Breach News</button>
+          <button type="button" class="mini-tab" data-breach-tab="victims">Ransomware Leaks</button>
+        </div>
+        <button type="button" id="refresh-feeds-btn" class="mini-tab" title="Fetch latest live feeds in browser">↻ Live</button>
+      </div>
+    </div>
+
+    <div class="news-wire" id="breaches-stories-list" data-hydrated="{{ if and $breaches $breaches.stories (gt (len $breaches.stories) 0) }}static{{ else }}empty{{ end }}">
+      {{ if and $breaches $breaches.stories (gt (len $breaches.stories) 0) }}
+        {{ range first (site.Params.breachLimitHome | default 10) $breaches.stories }}
+        <a class="news-item" href="{{ .link }}" target="_blank" rel="noopener">
+          <div class="news-item-top">
+            <div class="radar-item-ids">
+              <span class="badge badge-danger">BREACH</span>
+              <span class="news-source">{{ .source }}</span>
+            </div>
+            <span>{{ .date }}</span>
+          </div>
+          <div class="news-title">{{ .title }}</div>
+        </a>
+        {{ end }}
+      {{ else }}
+        <div class="empty-terminal" style="border:none;" id="breaches-loading">
+          <div class="cmd">$ fetch --feeds="DataBreaches.net,BleepingComputer,TheHackerNews"</div>
+          <div>Syncing latest breach &amp; hack reports...</div>
+        </div>
+      {{ end }}
+    </div>
+
+    <div class="news-wire is-hidden" id="breaches-victims-list" data-hydrated="{{ if and $breaches $breaches.victims (gt (len $breaches.victims) 0) }}static{{ else }}empty{{ end }}">
+      {{ if and $breaches $breaches.victims (gt (len $breaches.victims) 0) }}
+        {{ range first 12 $breaches.victims }}
+        <a class="news-item" href="{{ .url }}" target="_blank" rel="noopener">
+          <div class="news-item-top">
+            <div class="radar-item-ids">
+              <span class="badge badge-danger">{{ upper .group }}</span>
+              {{ with .country }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+              {{ with .sector }}<span class="metric-dim">{{ . }}</span>{{ end }}
+            </div>
+            <span>{{ .discovered }}</span>
+          </div>
+          <div class="news-title">{{ .victim }}</div>
+        </a>
+        {{ end }}
+      {{ else }}
+        <div class="empty-terminal" style="border:none;" id="victims-loading">
+          <div class="cmd">$ curl api.ransomware.live/v2/recentvictims</div>
+          <div>Syncing live ransomware leak-site tracker...</div>
+        </div>
+      {{ end }}
+    </div>
+  </div>
+
+  <!-- Right: Security News Wire -->
+  <div class="wire-col">
+    <div class="section-head">
+      <h2 class="section-title">
+        <span class="hash">#</span> Security News Wire
+        <span class="badge badge-cyan" id="news-status-badge">6H SYNC</span>
+      </h2>
+      <div class="section-controls">
+        <div class="mini-tabs" role="group" aria-label="Filter news source">
+          <button type="button" class="mini-tab active" data-news-source="all">All</button>
+          <button type="button" class="mini-tab" data-news-source="The Hacker News">THN</button>
+          <button type="button" class="mini-tab" data-news-source="BleepingComputer">Bleeping</button>
+          <button type="button" class="mini-tab" data-news-source="The Record">The Record</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="news-wire" id="secnews-list" data-hydrated="{{ if and $news $news.items (gt (len $news.items) 0) }}static{{ else }}empty{{ end }}">
+      {{ if and $news $news.items (gt (len $news.items) 0) }}
+        {{ range first (site.Params.newsLimitHome | default 12) $news.items }}
+        <a class="news-item" href="{{ .link }}" target="_blank" rel="noopener" data-source="{{ .source }}">
+          <div class="news-item-top">
+            <div class="radar-item-ids">
+              <span class="news-source">{{ .source }}</span>
+              {{ if eq .category "breach" }}<span class="badge badge-danger">HACK</span>{{ else if eq .category "advisory" }}<span class="badge badge-warn">ADVISORY</span>{{ end }}
+            </div>
+            <span>{{ .date }}</span>
+          </div>
+          <div class="news-title">{{ .title }}</div>
+        </a>
+        {{ end }}
+      {{ else }}
+        <div class="empty-terminal" style="border:none;" id="news-loading">
+          <div class="cmd">$ fetch --rss="TheHackerNews,BleepingComputer,TheRecord,CISA"</div>
+          <div>Syncing latest cybersecurity headlines...</div>
+        </div>
+      {{ end }}
+    </div>
+  </div>
+</section>
+
+<!-- 3. Featured Hunting Templates, KQL Queries, Guides & Projects -->
+<div class="home-content-grid">
+  <!-- Left: Hunting Templates & KQL Hunts -->
+  <section aria-label="Hunting Templates and KQL Queries">
+    <div class="section-head">
+      <h2 class="section-title">
+        <span class="hash">#</span> Hunting Templates &amp; KQL Queries
+        <span class="badge badge-cyan">{{ len $templatePages }} TEMPLATES</span>
+      </h2>
+      <div class="section-controls">
+        <a class="section-more" href="{{ "/hunting/templates/" | relURL }}">Templates →</a>
+        <a class="section-more" href="{{ "/hunting/" | relURL }}">All KQL →</a>
+      </div>
+    </div>
+
+    <div class="feed-list">
+      {{ range first 3 $templatePages }}
+      <a class="feed-card feed-card-template" href="{{ .RelPermalink }}">
+        <div class="feed-card-meta">
+          <span class="badge badge-accent">PRIORITY TEMPLATE</span>
+          {{ with .Params.severity }}
+            <span class="badge {{ if eq . "critical" }}badge-danger{{ else if eq . "high" }}badge-warn{{ else }}badge-muted{{ end }}">{{ upper . }}</span>
+          {{ end }}
+          {{ range first 2 .Params.platform }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+          <span>{{ .Date.Format "2006-01-02" }}</span>
+        </div>
+        <h3 class="feed-card-title">{{ .Title }}</h3>
+        <p class="feed-card-summary">{{ .Params.summary | default (.Summary | plainify | truncate 160) }}</p>
+      </a>
+      {{ end }}
+
+      {{ range first 2 $standardHunts }}
+      <a class="feed-card" href="{{ .RelPermalink }}">
+        <div class="feed-card-meta">
+          <span class="badge badge-cyan">KQL</span>
+          {{ with .Params.severity }}
+            <span class="badge {{ if eq . "critical" }}badge-danger{{ else if eq . "high" }}badge-warn{{ else }}badge-muted{{ end }}">{{ upper . }}</span>
+          {{ end }}
+          {{ range first 2 .Params.platform }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+          <span>{{ .Date.Format "2006-01-02" }}</span>
+        </div>
+        <h3 class="feed-card-title">{{ .Title }}</h3>
+        <p class="feed-card-summary">{{ .Params.summary | default (.Summary | plainify | truncate 160) }}</p>
+      </a>
+      {{ end }}
+    </div>
+  </section>
+
+  <!-- Right: Guides, Resource Wiki & Projects -->
+  <section aria-label="Technical Guides, Resource Wiki and Projects">
+    <div class="section-head">
+      <h2 class="section-title"><span class="hash">#</span> Guides, Resource Wiki &amp; Projects</h2>
+      <div class="section-controls">
+        <a class="section-more" href="{{ "/wiki/" | relURL }}">Wiki →</a>
+        <a class="section-more" href="{{ "/guides/" | relURL }}">Guides →</a>
+      </div>
+    </div>
+
+    <div class="feed-list">
+      <!-- Featured FMHY-Style Security Resource Wiki Card -->
+      {{ $wikiCats := where site.RegularPages "Section" "wiki" }}
+      {{ if gt (len $wikiCats) 0 }}
+      <a class="feed-card feed-card-wiki" href="{{ "/wiki/" | relURL }}">
+        <div class="feed-card-meta">
+          <span class="badge badge-warn">★ RESOURCE WIKI</span>
+          <span class="badge badge-cyan">{{ len $wikiCats }} categories</span>
+          <span>FMHY-style curated index</span>
+        </div>
+        <h3 class="feed-card-title">Cybersecurity Resource Wiki</h3>
+        <p class="feed-card-summary">Searchable, starred directory of free &amp; open-source threat intel feeds, KQL repos, malware sandboxes, email/DNS tools, DFIR utilities, blue team labs, and homelab defense.</p>
+      </a>
+      {{ end }}
+
+      {{ range $guideSections }}
+      <a class="feed-card" href="{{ .RelPermalink }}">
+        <div class="feed-card-meta">
+          <span class="badge badge-accent">GUIDE</span>
+          <span class="badge badge-muted">{{ len .RegularPages }} chapters</span>
+          {{ range first 3 .Params.tags }}<span>#{{ . }}</span>{{ end }}
+        </div>
+        <h3 class="feed-card-title">{{ .Title }}</h3>
+        <p class="feed-card-summary">{{ .Params.summary | default .Summary | plainify | truncate 160 }}</p>
+      </a>
+      {{ end }}
+
+      {{ range first 2 $projectPages }}
+      <a class="feed-card" href="{{ .RelPermalink }}">
+        <div class="feed-card-meta">
+          <span class="badge badge-accent">PROJECT</span>
+          {{ range first 3 .Params.stack }}<span class="badge badge-muted">{{ . }}</span>{{ end }}
+          <span>{{ .Date.Format "2006-01-02" }}</span>
+        </div>
+        <h3 class="feed-card-title">{{ .Title }}</h3>
+        <p class="feed-card-summary">{{ .Summary | plainify | truncate 160 }}</p>
+      </a>
+      {{ end }}
+    </div>
+  </section>
+</div>
+{{ end }}
