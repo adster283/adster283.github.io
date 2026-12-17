@@ -542,6 +542,7 @@
     `;
 
     pivots.innerHTML = `
+      <a class="mini-tab" href="/cve/?id=${encodeURIComponent(primaryCve)}" style="border-color:var(--accent); color:var(--accent);">🔎 Full CVE Breakdown →</a>
       <a class="mini-tab" href="https://otx.alienvault.com/indicator/cve/${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">OTX ↗</a>
       <a class="mini-tab" href="https://viz.greynoise.io/query/cve:${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">GreyNoise ↗</a>
       <a class="mini-tab" href="https://www.virustotal.com/gui/search/${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">VirusTotal ↗</a>
@@ -551,17 +552,24 @@
 
   const fetchSingleCveIntel = async (cve, iocDb) => {
     const year = cve.split("-")[1];
-    const [proxyWrap, ghsaWrap, epssWrap, pocWrap, nucleiWrap] = await Promise.all([
+    const [detailWrap, ghsaWrap, epssWrap, pocWrap, nucleiWrap] = await Promise.all([
       IOC_PROXY_URL
-        ? fetchJsonSafe(`${IOC_PROXY_URL}?cve=${encodeURIComponent(cve)}`, null, 6500)
-        : Promise.resolve({ ok: true, data: null }),
+        ? fetchJsonSafe(`${IOC_PROXY_URL}/cve?id=${encodeURIComponent(cve)}`, null, 7500)
+        : Promise.resolve({ ok: false, data: null }),
       fetchJsonSafe(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}`, [], 5000),
       fetchJsonSafe(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, null, 5000),
       fetchJsonSafe(`https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json`, [], 5000),
       fetchTextSafe(`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/${year}/${cve}.yaml`, "", 5000)
     ]);
 
-    const proxyRes = proxyWrap && proxyWrap.ok && proxyWrap.data && typeof proxyWrap.data === "object" ? proxyWrap.data : null;
+    let proxyRes = detailWrap && detailWrap.ok && detailWrap.data && typeof detailWrap.data === "object" && !detailWrap.data.error ? detailWrap.data : null;
+    // Fallback to direct CVE.org CNA if Worker /cve failed
+    let directCveOrg = null;
+    if (!proxyRes) {
+      const orgWrap = await fetchJsonSafe(`https://cveawg.mitre.org/api/cve/${encodeURIComponent(cve)}`, null, 5500);
+      if (orgWrap.ok && orgWrap.data?.containers?.cna) directCveOrg = orgWrap.data.containers.cna;
+    }
+
     const ghsaRes = ghsaWrap ? ghsaWrap.data : [];
     const epssRes = epssWrap ? epssWrap.data : null;
     const pocRes = pocWrap ? pocWrap.data : [];
@@ -569,7 +577,7 @@
 
     const degraded = [];
     if (IOC_PROXY_URL) {
-      if (!proxyWrap.ok || !proxyRes) {
+      if (!proxyRes) {
         degraded.push("Live Proxy offline");
       } else if (Array.isArray(proxyRes.degraded) && proxyRes.degraded.length > 0) {
         degraded.push(...proxyRes.degraded.map((d) => `${d} unavailable`));
@@ -577,14 +585,22 @@
     }
 
     const adv = Array.isArray(ghsaRes) && ghsaRes.length > 0 ? ghsaRes[0] : null;
-    const summary = adv ? (adv.description || adv.summary || "") : "";
-    const cvss = adv ? Math.max(adv.cvss?.score || 0, adv.cvss_severities?.cvss_v3?.score || 0, adv.cvss_severities?.cvss_v4?.score || 0) : 0;
+    const directDesc = directCveOrg?.descriptions?.find((d) => /^en/i.test(d.lang || ""))?.value || directCveOrg?.descriptions?.[0]?.value || "";
+    const summary = proxyRes?.description || directDesc || (adv ? (adv.description || adv.summary || "") : "");
+    const cvss = Math.max(
+      proxyRes?.cvss?.score || 0,
+      adv ? Math.max(adv.cvss?.score || 0, adv.cvss_severities?.cvss_v3?.score || 0, adv.cvss_severities?.cvss_v4?.score || 0) : 0
+    );
     const pkgs = adv && Array.isArray(adv.vulnerabilities)
       ? adv.vulnerabilities.map((v) => v?.package?.name).filter(Boolean)
       : [];
+    const affectedProducts = [
+      ...(Array.isArray(proxyRes?.affected) ? proxyRes.affected.flatMap((a) => [a.product, a.vendor]) : []),
+      ...(Array.isArray(directCveOrg?.affected) ? directCveOrg.affected.flatMap((a) => [a.product, a.vendor]) : [])
+    ].filter((s) => s && s !== "Unknown" && s !== "Open Source" && !/^(n\/a|multiple|various|unspecified)$/i.test(s) && s.length >= 3 && s.length <= 48);
 
     const epssRow = epssRes && Array.isArray(epssRes.data) && epssRes.data[0] ? epssRes.data[0] : null;
-    const epss = epssRow ? parseFloat(epssRow.epss) : null;
+    const epss = proxyRes?.epss?.score != null ? proxyRes.epss.score : (epssRow ? parseFloat(epssRow.epss) : null);
 
     const baked = (iocDb && iocDb.cves && iocDb.cves[cve]) ? iocDb.cves[cve] : null;
     const livePocs = Array.isArray(pocRes)
@@ -597,13 +613,14 @@
 
     const sources = [];
     if (proxyRes && Array.isArray(proxyRes.sources)) sources.push(...proxyRes.sources);
+    if (directCveOrg) sources.push("CVE.org CNA");
     if (baked && Array.isArray(baked.sources)) sources.push(...baked.sources);
     if (adv) sources.push("GHSA");
     if (epss !== null && !Number.isNaN(epss)) sources.push("FIRST EPSS");
     if (nucleiKeywords.length > 0) sources.push("Nuclei Templates");
     if (livePocs.length > 0) sources.push("PoC-in-GitHub");
 
-    const swGuess = [...pkgs];
+    const swGuess = [...affectedProducts, ...pkgs];
     const swPatterns = [
       ["cisco", /(cisco|secure firewall|asa|ftd|anyconnect|ios xe|webex)/i],
       ["fortinet", /(fortinet|fortiweb|fortigate|fortios|forticlient|fortianalyzer|fortimanager)/i],

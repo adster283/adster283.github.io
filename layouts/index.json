@@ -49,7 +49,7 @@
       "type" "KEV"
       "title" (printf "%s — %s %s" .cveID .vendorProject .product)
       "summary" .vulnerabilityName
-      "url" (printf "/hunting/builder/?cve=%s" .cveID)
+      "url" (printf "/cve/?id=%s" .cveID)
       "external" false
       "searchText" $searchText
     ) -}}
@@ -62,7 +62,7 @@
       "type" (printf "CVSS %.1f" .cvssScore)
       "title" .cveID
       "summary" (.summary | truncate 140)
-      "url" (printf "/hunting/builder/?cve=%s" .cveID)
+      "url" (printf "/cve/?id=%s" .cveID)
       "external" false
       "searchText" $searchText
     ) -}}

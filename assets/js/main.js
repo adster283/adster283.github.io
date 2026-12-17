@@ -256,7 +256,16 @@
           idx = (newIdx + activeItems.length) % activeItems.length;
           const it = activeItems[idx];
           const apply = () => {
-            if (linkEl) linkEl.href = it.url || "#";
+            if (linkEl) {
+              linkEl.href = it.url || "#";
+              if (String(it.url || "").startsWith("/")) {
+                linkEl.removeAttribute("target");
+                linkEl.removeAttribute("rel");
+              } else {
+                linkEl.target = "_blank";
+                linkEl.rel = "noopener";
+              }
+            }
             if (badgesEl) badgesEl.innerHTML = buildFlashBadges(it);
             if (cveEl) cveEl.textContent = it.cveID;
             if (textEl) textEl.textContent = it.summary;
@@ -955,7 +964,8 @@
   let activeIdx = 0;
 
   const QUICK_COMMANDS = [
-    { type: "ACTION", title: "⚡ CVE → IOC KQL Generator (Single or Bulk Advisory)", summary: "Paste a CVE, comma list, or full advisory to build a Defender/Sentinel IOC hunt", url: "/hunting/builder/", external: false },
+    { type: "ACTION", title: "🔎 Live CVE Deep-Dive & Lookup (Any CVE)", summary: "Look up any CVE live — affected products & versions, CVSS vector, EPSS, IOCs & KQL", url: "/cve/", external: false },
+    { type: "ACTION", title: "⚡ CVE → KQL Builder (IOCs, Devices or Bulk Advisory)", summary: "Paste a CVE, comma list, or full advisory to build IOC or Affected Device KQL", url: "/hunting/builder/", external: false },
     { type: "TOOL", title: "🔍 IP & Domain Threat Triage", summary: "OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise, RDAP age & country tags", url: "/tools/ip-domain/", external: false },
     { type: "TOOL", title: "✉ Email Header & .eml Forensics Analyzer (Local)", summary: "100% in-browser hop timeline, SPF/DKIM/DMARC hints & Defender EmailEvents KQL", url: "/tools/email-analyzer/", external: false },
     { type: "TOOL", title: "🛡 Email DNS Security Auditor (SPF / DKIM / DMARC / MTA-STS)", summary: "Live Cloudflare 1.1.1.1 DoH posture grading & recursive SPF lookup counter", url: "/tools/email-dns/", external: false },
@@ -988,8 +998,15 @@
     if (cveMatches.length === 1) {
       actions.push({
         type: "ACTION",
-        title: `⚡ Hunt ${cveMatches[0]} — Open Live IOC KQL Builder`,
-        summary: "Pull OTX, ThreatFox, Nuclei, PoC-in-GitHub, GHSA & EPSS into a ready-to-run KQL query",
+        title: `🔎 Live CVE Breakdown & KQL: ${cveMatches[0]}`,
+        summary: "Fetch live CVE.org CNA + NVD details, affected products & versions, CVSS vector, EPSS, IOCs & KQL",
+        url: `/cve/?id=${encodeURIComponent(cveMatches[0])}`,
+        external: false
+      });
+      actions.push({
+        type: "ACTION",
+        title: `⚡ Hunt ${cveMatches[0]} — Open KQL Builder (IOC / Devices)`,
+        summary: "Generate Defender XDR / Sentinel IOC or Affected Device query directly in the builder",
         url: `/hunting/builder/?cve=${encodeURIComponent(cveMatches[0])}`,
         external: false
       });
@@ -998,8 +1015,15 @@
       actions.push({
         type: "ACTION",
         title: `⚡ Bulk Hunt ${list.length} CVEs (${list.slice(0, 3).join(", ")}${list.length > 3 ? "…" : ""})`,
-        summary: "Merge all extracted CVEs into one unified Defender XDR / Sentinel IOC hunt query",
+        summary: "Merge all extracted CVEs into one unified Defender XDR / Sentinel IOC or Affected Device query",
         url: `/hunting/builder/?cves=${encodeURIComponent(list.join(","))}`,
+        external: false
+      });
+      actions.push({
+        type: "ACTION",
+        title: `🔎 Live CVE Deep-Dive: ${list[0]}`,
+        summary: "Inspect full CVE.org / NVD breakdown, affected versions, and vendor advisories",
+        url: `/cve/?id=${encodeURIComponent(list[0])}`,
         external: false
       });
     }

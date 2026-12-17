@@ -72,7 +72,11 @@
             data-epss="0"
             data-ransomware="false">
           <td>
-            <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID | default $a.id }}</a>
+            {{ if $a.cveID }}
+              <a class="kev-cve" href="{{ printf "/cve/?id=%s" $a.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $a.cveID }}</a>
+            {{ else }}
+              <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.id }}</a>
+            {{ end }}
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               <span class="badge badge-cyan">✦ NCSC NZ</span>
               {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
@@ -116,7 +120,7 @@
             data-epss="{{ with $v.epss }}{{ . }}{{ else }}0{{ end }}"
             data-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
           <td>
-            <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
+            <a class="kev-cve" href="{{ printf "/cve/?id=%s" $v.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $v.cveID }}</a>
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
               <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>

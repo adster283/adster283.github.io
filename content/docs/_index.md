@@ -12,7 +12,8 @@ Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built fo
 | Section | URL | What It's For |
 | --- | --- | --- |
 | **Threat Radar (Home)** | [`/`](/) | Live CISA KEVs (48h fresh), NCSC NZ advisories, Critical CVEs (CVSS 9.5+), EPSS scores, priority infra highlights, breach news & ransomware leaks |
-| **Hunting & KQL Catalog** | [`/hunting/`](/hunting/) | 22+ ready-to-paste Defender XDR / Sentinel KQL queries: Software Exposure Reports, **User Investigation Templates**, and Threat Hunts |
+| **Live CVE Deep-Dive** | [`/cve/`](/cve/) | Look up **any CVE** live (even brand-new vendor advisories not yet on the homepage) → affected products & fixed versions, CVSS vector breakdown, EPSS, KEV/SSVC, IOCs, PoCs & ready-to-run KQL |
+| **Hunting & KQL Catalog** | [`/hunting/`](/hunting/) | 28+ ready-to-paste Defender XDR / Sentinel KQL queries: Software Exposure Reports, **User Investigation Templates**, and Threat Hunts |
 | **CVE → IOC KQL Builder** | [`/hunting/builder/`](/hunting/builder/) | Drop in 1 CVE, a comma list, or a **full security advisory** → pulls live OTX, ThreatFox, Nuclei, PoC-in-GitHub & EPSS into one shareable KQL hunt |
 | **Analyst Tools** | [`/tools/`](/tools/) | 6 everyday SOC utilities (3 **100% local in-browser**, 3 **live DNS/Cert/Threat lookups** with explicit disclosure) |
 | **Technical Guides** | [`/guides/`](/guides/) | Deep field guides (*Everything Email* & *Malware Analysis*) with Mermaid diagrams and Focus Mode |
@@ -27,7 +28,7 @@ Press **`Ctrl+K`** (Windows/Linux), **`⌘K`** (macOS), or **`/`** from anywhere
 
 - **Instant search:** Search across all Tools, Guides, KQL Templates, User Investigations, Wiki resources, and live KEVs. Use `↑` / `↓` and `Enter` to jump straight there.
 - **Smart SOC actions (auto-detected as you type):**
-  - Type or paste **`CVE-2024-1709`** (or multiple CVEs) → instant jump to **⚡ Live IOC KQL Builder**
+  - Type or paste **`CVE-2026-22719`** (any CVE — even brand-new vendor advisories not in our local snapshot!) → instant jump to **🔎 Live CVE Breakdown & KQL** (or paste multiple CVEs for **⚡ Bulk Hunt**)
   - Type or paste an **IPv4 address** (raw or defanged `1[.]2[.]3[.]4`) → instant jump to **🔍 IP & Domain Threat Triage**
   - Type or paste a **domain name** → instant jumps to **🔍 Domain Triage** and **🛡 Email DNS Audit**
 

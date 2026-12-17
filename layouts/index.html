@@ -52,7 +52,7 @@
         "isNcscNz" false
         "summary" (.summary | truncate 135)
         "publishedAt" .publishedAt
-        "url" .url
+        "url" (printf "/cve/?id=%s" .cveID)
       ) }}
     {{ end }}
   {{ end }}
@@ -74,7 +74,7 @@
         "isNcscNz" false
         "summary" (printf "%s %s — %s" .vendorProject .product .vulnerabilityName | truncate 135)
         "publishedAt" $ts
-        "url" (printf "https://nvd.nist.gov/vuln/detail/%s" .cveID)
+        "url" (printf "/cve/?id=%s" .cveID)
       ) }}
     {{ end }}
   {{ end }}
@@ -252,7 +252,7 @@
                 <span class="badge badge-cyan">✦ NCSC NZ</span>
                 {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
                 {{ if $a.cveID }}
-                  <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID }}</a>
+                  <a class="kev-cve" href="{{ printf "/cve/?id=%s" $a.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $a.cveID }}</a>
                   <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
                 {{ end }}
                 <span class="badge age-pill{{ if $a.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-fallback="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}">{{ if $a.isFresh48h }}NEW &lt;48H{{ end }}</span>
@@ -279,7 +279,7 @@
           <div class="radar-item kev-home-item{{ if $kevInfra.matched }} infra-tier-{{ $kevInfra.tier }}{{ end }}{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="false" data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
-                <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
+                <a class="kev-cve" href="{{ printf "/cve/?id=%s" $v.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $v.cveID }}</a>
                 {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}EPSS {{ $v.epssPct }}{{ else }}EPSS …{{ end }}</span>
                 <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>
@@ -325,6 +325,7 @@
           <button type="button" class="mini-tab" data-cvss-filter="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-cvss-nobrowsers="toggle" title="Hide auto-patching browsers (Chrome, Firefox, Edge, Safari)">No Browsers</button>
         </div>
+        <a class="section-more" href="{{ "/cve/" | relURL }}" title="Look up any CVE live — even brand-new vendor advisories not yet on the radar">Lookup CVE →</a>
       </div>
     </div>
 
@@ -340,7 +341,7 @@
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <span class="cvss-pill {{ if ge .cvssScore 9.8 }}cvss-max{{ else }}cvss-high{{ end }}">{{ printf "%.1f" .cvssScore }}</span>
-                <a class="kev-cve" href="{{ .url }}" target="_blank" rel="noopener">{{ .cveID }}</a>
+                <a class="kev-cve" href="{{ printf "/cve/?id=%s" .cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ .cveID }}</a>
                 {{ if $cveInfra.matched }}<span class="badge badge-infra-{{ $cveInfra.tier }}">{{ $cveInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
                 <span class="badge age-pill is-hidden" data-age-ts="{{ .publishedAt | default (printf "%sT12:00:00Z" .date) }}"></span>
