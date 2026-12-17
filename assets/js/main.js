@@ -972,7 +972,7 @@
         item.type === "ACTION" ? "badge-accent" :
         item.type === "TOOL" ? "badge-cyan" :
         item.type === "KEV" ? "badge-danger" :
-        String(item.type).startsWith("CVSS") || item.type === "WIKI" ? "badge-warn" :
+        String(item.type).startsWith("CVSS") || item.type === "WIKI" || item.type === "RESOURCE" ? "badge-warn" :
         item.type === "KQL" || item.type === "TEMPLATE" ? "badge-cyan" : "badge-accent";
       return `<a class="search-result-item${idx === 0 ? " is-active" : ""}" href="${escapeHtml(item.url)}"${ext}>
         <div class="search-result-top">

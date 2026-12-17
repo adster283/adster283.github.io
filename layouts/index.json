@@ -6,7 +6,7 @@
   {{- else if eq .Section "docs" -}}{{- $type = "DOCS" -}}
   {{- else if eq .Section "hunting" -}}
     {{- if eq .Params.queryType "template" -}}{{- $type = "TEMPLATE" -}}{{- else -}}{{- $type = "KQL" -}}{{- end -}}
-  {{- else if eq .Section "wiki" -}}{{- $type = "WIKI" -}}
+  {{- else if eq .Section "wiki" -}}{{- $type = "RESOURCE" -}}
   {{- else if eq .Section "projects" -}}{{- $type = "PROJECT" -}}{{- end -}}
   {{- $extra := slice -}}
   {{- with .Params.cve -}}{{- $extra = $extra | append (delimit . " ") -}}{{- end -}}
@@ -31,7 +31,7 @@
         {{- $rTags := delimit (.tags | default slice) " " -}}
         {{- $rSearch := lower (printf "%s %s %s %s %s wiki resource" .name .desc $rTags $catTitle $groupName) -}}
         {{- $items = $items | append (dict
-          "type" "WIKI"
+          "type" "RESOURCE"
           "title" (cond (eq .star true) (printf "★ %s" .name) .name)
           "summary" (printf "%s · %s" $catTitle .desc | truncate 140)
           "url" .url

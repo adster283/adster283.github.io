@@ -16,7 +16,7 @@ Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built fo
 | **CVE → IOC KQL Builder** | [`/hunting/builder/`](/hunting/builder/) | Drop in 1 CVE, a comma list, or a **full security advisory** → pulls live OTX, ThreatFox, Nuclei, PoC-in-GitHub & EPSS into one shareable KQL hunt |
 | **Analyst Tools** | [`/tools/`](/tools/) | 5 everyday SOC utilities (3 **100% local in-browser**, 2 **live DNS/Threat lookups** with explicit disclosure) |
 | **Technical Guides** | [`/guides/`](/guides/) | Deep field guides (*Everything Email* & *Malware Analysis*) with Mermaid diagrams and Focus Mode |
-| **Resource Wiki** | [`/wiki/`](/wiki/) | Searchable, starred directory of free & open-source threat intel, KQL repos, sandboxes, DFIR & NZ cyber resources |
+| **Useful Resources** | [`/wiki/`](/wiki/) | Searchable, starred directory of free & open-source threat intel, KQL repos, sandboxes, DFIR & NZ cyber links |
 | **CISA KEV & NCSC NZ** | [`/kev/`](/kev/) | Full searchable/filterable KEV + NCSC NZ table with EPSS ≥ 10%, Ransomware, and Priority Infra filters |
 
 ---

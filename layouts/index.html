@@ -441,27 +441,27 @@
     </div>
   </section>
 
-  <!-- Right: Guides, Resource Wiki & Projects -->
-  <section aria-label="Technical Guides, Resource Wiki and Projects">
+  <!-- Right: Guides, Useful Resources & Projects -->
+  <section aria-label="Technical Guides, Useful Resources and Projects">
     <div class="section-head">
-      <h2 class="section-title"><span class="hash">#</span> Guides, Resource Wiki &amp; Projects</h2>
+      <h2 class="section-title"><span class="hash">#</span> Guides, Useful Resources &amp; Projects</h2>
       <div class="section-controls">
-        <a class="section-more" href="{{ "/wiki/" | relURL }}">Wiki →</a>
+        <a class="section-more" href="{{ "/wiki/" | relURL }}">Resources →</a>
         <a class="section-more" href="{{ "/guides/" | relURL }}">Guides →</a>
       </div>
     </div>
 
     <div class="feed-list">
-      <!-- Featured FMHY-Style Security Resource Wiki Card -->
+      <!-- Featured Useful Cybersecurity Resources Card -->
       {{ $wikiCats := where site.RegularPages "Section" "wiki" }}
       {{ if gt (len $wikiCats) 0 }}
       <a class="feed-card feed-card-wiki" href="{{ "/wiki/" | relURL }}">
         <div class="feed-card-meta">
-          <span class="badge badge-warn">★ RESOURCE WIKI</span>
+          <span class="badge badge-warn">★ USEFUL RESOURCES</span>
           <span class="badge badge-cyan">{{ len $wikiCats }} categories</span>
-          <span>FMHY-style curated index</span>
+          <span>Curated security directory</span>
         </div>
-        <h3 class="feed-card-title">Cybersecurity Resource Wiki</h3>
+        <h3 class="feed-card-title">Useful Cybersecurity Resources</h3>
         <p class="feed-card-summary">Searchable, starred directory of free &amp; open-source threat intel feeds, KQL repos, malware sandboxes, email/DNS tools, DFIR utilities, blue team labs, and homelab defense.</p>
       </a>
       {{ end }}

@@ -61,11 +61,9 @@
           {{ $isActive := or ($current.IsMenuCurrent "main" .) ($current.HasMenuCurrent "main" .) (and (eq .URL "/") $current.IsHome) (and (ne .URL "/") (hasPrefix $current.RelPermalink .URL)) }}
           <a class="mobile-nav-link{{ if $isActive }} active{{ end }}" href="{{ .URL | relURL }}">{{ .Name }}</a>
         {{ end }}
-        <a class="mobile-nav-link" href="{{ "/hunting/builder/" | relURL }}">⚡ KQL Query Builder</a>
-        <a class="mobile-nav-link" href="{{ "/tools/" | relURL }}">🧰 Analyst Tools</a>
-        <a class="mobile-nav-link" href="{{ "/docs/" | relURL }}">📖 Site Docs &amp; Handbook</a>
+        <a class="mobile-nav-link" href="{{ "/hunting/builder/" | relURL }}">⚡ CVE → IOC KQL Builder</a>
         <a class="mobile-nav-link" href="{{ "/kev/" | relURL }}">CISA KEV &amp; NCSC NZ</a>
-        <a class="mobile-nav-link" href="{{ "/hunting/templates/" | relURL }}">Hunting Templates</a>
+        <a class="mobile-nav-link" href="{{ "/hunting/templates/" | relURL }}">Hunting &amp; User Templates</a>
       </div>
     </nav>
   </header>
@@ -81,11 +79,11 @@
     <div class="container footer-inner">
       <span>~/{{ .Site.Title }} · Static Hugo build · Privacy-first SOC workbench</span>
       <div class="footer-links">
-        <a href="{{ "/docs/" | relURL }}">Docs</a>
         <a href="{{ "/tools/" | relURL }}">Tools</a>
         <a href="{{ "/kev/" | relURL }}">CISA KEV</a>
-        <a href="{{ "/wiki/" | relURL }}">Wiki</a>
+        <a href="{{ "/wiki/" | relURL }}">Resources</a>
         <a href="{{ "/hunting/templates/" | relURL }}">Templates</a>
+        <a href="{{ "/docs/" | relURL }}">Docs</a>
         <a href="{{ "/tags/" | relURL }}">Tags</a>
         <a href="{{ "/index.xml" | relURL }}">RSS</a>
         <a href="{{ .Site.Params.repoURL }}" target="_blank" rel="noopener">GitHub</a>
