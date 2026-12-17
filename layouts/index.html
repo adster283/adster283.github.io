@@ -122,6 +122,14 @@
   </div>
 </div>
 
+<!-- Priority Critical Infrastructure Legend Strip -->
+<div class="infra-legend-bar" aria-label="Priority infrastructure highlight legend">
+  <span class="infra-legend-title mono">PRIORITY INFRA:</span>
+  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-net"></span>Net / Edge <span class="metric-dim">(Cisco · Palo Alto · UniFi · Fortinet · Zscaler · Netskope · Ivanti · Citrix · F5)</span></span>
+  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-msft"></span>Microsoft Core <span class="metric-dim">(no Edge)</span></span>
+  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-virt"></span>Virt / Backup <span class="metric-dim">(VMware · Hyper-V · Veeam)</span></span>
+</div>
+
 <!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->
 <section class="radar-grid" aria-label="High-Impact Vulnerability Radar">
   <!-- Left: Fresh CISA KEVs & NCSC NZ Advisories -->
@@ -139,6 +147,7 @@
           {{ if gt (len $ncscAlerts) 0 }}
           <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc">NCSC NZ ({{ len $ncscAlerts }})</button>
           {{ end }}
+          <button type="button" class="mini-tab" data-kev-mode="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-kev-mode="recent">All Latest</button>
         </div>
         <a class="section-more" href="{{ "/kev/" | relURL }}">All →</a>
@@ -157,11 +166,14 @@
           <!-- NCSC NZ Alerts -->
           {{ range $a := $ncscAlerts }}
           {{ $hiddenNcsc := and $showFreshOnly (not $a.isFresh48h) }}
-          {{ $nzHunt := partial "match-hunt-query.html" (printf "%s %s %s" $a.vendorProject $a.product $a.title) }}
-          <div class="radar-item kev-home-item kev-item-ncsc{{ if $hiddenNcsc }} is-hidden{{ end }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true">
+          {{ $nzText := printf "%s %s %s %s" $a.vendorProject $a.product $a.title $a.summary }}
+          {{ $nzHunt := partial "match-hunt-query.html" $nzText }}
+          {{ $nzInfra := partial "match-priority-infra.html" $nzText }}
+          <div class="radar-item kev-home-item kev-item-ncsc{{ if $nzInfra.matched }} infra-tier-{{ $nzInfra.tier }}{{ end }}{{ if $hiddenNcsc }} is-hidden{{ end }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true" data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <span class="badge badge-cyan">✦ NCSC NZ</span>
+                {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
                 {{ if $a.cveID }}
                   <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID }}</a>
                   <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
@@ -184,11 +196,14 @@
           <!-- CISA KEVs -->
           {{ range $idx, $v := first 20 $kev.vulnerabilities }}
           {{ $hiddenInitially := and $showFreshOnly (not $v.isFresh48h) }}
-          {{ $huntMatch := partial "match-hunt-query.html" (printf "%s %s %s" $v.vendorProject $v.product $v.vulnerabilityName) }}
-          <div class="radar-item kev-home-item{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="false">
+          {{ $kevFullText := printf "%s %s %s %s" $v.vendorProject $v.product $v.vulnerabilityName $v.shortDescription }}
+          {{ $huntMatch := partial "match-hunt-query.html" $kevFullText }}
+          {{ $kevInfra := partial "match-priority-infra.html" $kevFullText }}
+          <div class="radar-item kev-home-item{{ if $kevInfra.matched }} infra-tier-{{ $kevInfra.tier }}{{ end }}{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="false" data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
+                {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}EPSS {{ $v.epssPct }}{{ else }}EPSS …{{ end }}</span>
                 {{ if $v.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
                 {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
@@ -202,6 +217,10 @@
             <div class="radar-item-desc">{{ $v.shortDescription }}</div>
           </div>
           {{ end }}
+        </div>
+        <div id="kev-home-empty" class="empty-terminal" style="display:none; border:none;">
+          <div class="cmd">$ secnotes --filter=priority-infra</div>
+          <div>No items in this window matched the selected filter.</div>
         </div>
       {{ else }}
         <div class="empty-terminal" style="border:none;">
@@ -224,6 +243,7 @@
           <button type="button" class="mini-tab active" data-cvss-filter="all">All 9.5+</button>
           <button type="button" class="mini-tab" data-cvss-filter="9.8">9.8+</button>
           <button type="button" class="mini-tab" data-cvss-filter="kev">In KEV</button>
+          <button type="button" class="mini-tab" data-cvss-filter="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-cvss-nobrowsers="toggle" title="Hide auto-patching browsers (Chrome, Firefox, Edge, Safari)">No Browsers</button>
         </div>
       </div>
@@ -235,11 +255,13 @@
           {{ range first (site.Params.critCveLimitHome | default 15) $crit.cves }}
           {{ $isBrowser := gt (len (findRE $browserRe .summary)) 0 }}
           {{ $cveHunt := partial "match-hunt-query.html" .summary }}
-          <div class="radar-item cvss-home-item" data-score="{{ printf "%.1f" .cvssScore }}" data-inkev="{{ if .inKev }}true{{ else }}false{{ end }}" data-browser="{{ if $isBrowser }}true{{ else }}false{{ end }}">
+          {{ $cveInfra := partial "match-priority-infra.html" .summary }}
+          <div class="radar-item cvss-home-item{{ if $cveInfra.matched }} infra-tier-{{ $cveInfra.tier }}{{ end }}" data-score="{{ printf "%.1f" .cvssScore }}" data-inkev="{{ if .inKev }}true{{ else }}false{{ end }}" data-browser="{{ if $isBrowser }}true{{ else }}false{{ end }}" data-infra="{{ if $cveInfra.matched }}{{ $cveInfra.tier }}{{ else }}none{{ end }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <span class="cvss-pill {{ if ge .cvssScore 9.8 }}cvss-max{{ else }}cvss-high{{ end }}">{{ printf "%.1f" .cvssScore }}</span>
                 <a class="kev-cve" href="{{ .url }}" target="_blank" rel="noopener">{{ .cveID }}</a>
+                {{ if $cveInfra.matched }}<span class="badge badge-infra-{{ $cveInfra.tier }}">{{ $cveInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
                 {{ if .inKev }}<span class="badge badge-danger">IN KEV</span>{{ end }}
                 <button type="button" class="badge {{ if $cveHunt.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $cveHunt.url | relURL }}" data-hunt-template-label="{{ $cveHunt.label }}" data-hunt-title="{{ .summary | truncate 110 }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $cveHunt.matched }} · {{ $cveHunt.label }}{{ end }}</button>

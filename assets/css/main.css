@@ -3631,3 +3631,97 @@ mark.rx-hit {
     gap: 0.15rem;
   }
 }
+
+
+/* ==========================================================================
+   Priority Critical Infrastructure Subtle Tints & Legend
+   ========================================================================== */
+
+.infra-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 1.05rem;
+  margin-bottom: 0.85rem;
+  padding: 0.48rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.infra-legend-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.infra-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.infra-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.infra-swatch-net  { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.45); }
+.infra-swatch-msft { background: #3b82f6; box-shadow: 0 0 6px rgba(59, 130, 246, 0.45); }
+.infra-swatch-virt { background: #a855f7; box-shadow: 0 0 6px rgba(168, 85, 247, 0.45); }
+
+/* Subtle card & table row tints (dark default) */
+.infra-tier-net {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.10) 0%, rgba(245, 158, 11, 0.03) 55%, transparent 100%) !important;
+  border-left: 3px solid #f59e0b !important;
+}
+
+.infra-tier-msft {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.11) 0%, rgba(59, 130, 246, 0.035) 55%, transparent 100%) !important;
+  border-left: 3px solid #3b82f6 !important;
+}
+
+.infra-tier-virt {
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.11) 0%, rgba(168, 85, 247, 0.035) 55%, transparent 100%) !important;
+  border-left: 3px solid #a855f7 !important;
+}
+
+[data-theme="light"] .infra-tier-net {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.03) 60%, transparent 100%) !important;
+}
+
+[data-theme="light"] .infra-tier-msft {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.11) 0%, rgba(59, 130, 246, 0.03) 60%, transparent 100%) !important;
+}
+
+[data-theme="light"] .infra-tier-virt {
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.11) 0%, rgba(168, 85, 247, 0.03) 60%, transparent 100%) !important;
+}
+
+/* Crisp tier badges */
+.badge-infra-net {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+
+.badge-infra-msft {
+  background: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.40);
+}
+
+.badge-infra-virt {
+  background: rgba(168, 85, 247, 0.16);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.40);
+}
+
+[data-theme="light"] .badge-infra-net  { color: #b45309; }
+[data-theme="light"] .badge-infra-msft { color: #1d4ed8; }
+[data-theme="light"] .badge-infra-virt { color: #7e22ce; }

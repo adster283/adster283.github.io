@@ -25,6 +25,7 @@
     {{ if gt (len $ncscAlerts) 0 }}
     <button type="button" class="filter-pill" data-kev-filter="ncsc">✦ NCSC NZ ({{ len $ncscAlerts }})</button>
     {{ end }}
+    <button type="button" class="filter-pill" data-kev-filter="infra">★ Priority Infra</button>
     <button type="button" class="filter-pill" data-kev-filter="highepss">EPSS ≥ 10%</button>
     <button type="button" class="filter-pill" data-kev-filter="ransomware">Known Ransomware</button>
   </div>
@@ -47,17 +48,20 @@
       <tbody>
         {{ range $a := $ncscAlerts }}
         {{ $s := printf "%s %s %s %s %s ncsc nz" $a.cveID $a.vendorProject $a.product $a.title $a.summary }}
-        {{ $nzHunt := partial "match-hunt-query.html" (printf "%s %s %s" $a.vendorProject $a.product $a.title) }}
-        <tr class="kev-row kev-row-ncsc"
+        {{ $nzHunt := partial "match-hunt-query.html" $s }}
+        {{ $nzInfra := partial "match-priority-infra.html" $s }}
+        <tr class="kev-row kev-row-ncsc{{ if $nzInfra.matched }} infra-tier-{{ $nzInfra.tier }}{{ end }}"
             data-search="{{ $s }}"
             data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}"
             data-ncsc="true"
+            data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}"
             data-epss="0"
             data-ransomware="false">
           <td>
             <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID | default $a.id }}</a>
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               <span class="badge badge-cyan">✦ NCSC NZ</span>
+              {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
               {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
               {{ if $a.cveID }}
                 <button type="button" class="badge badge-accent hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $a.cveID }}" data-hunt-template-url="{{ $nzHunt.url | relURL }}" data-hunt-template-label="{{ $nzHunt.label }}" data-hunt-title="{{ $a.title }}">⚡ Hunt</button>
@@ -87,16 +91,19 @@
         {{ end }}
         {{ range $kev.vulnerabilities }}
         {{ $s := printf "%s %s %s %s %s %s" .cveID .vendorProject .product .vulnerabilityName .shortDescription .knownRansomwareCampaignUse }}
-        {{ $huntMatch := partial "match-hunt-query.html" (printf "%s %s %s" .vendorProject .product .vulnerabilityName) }}
-        <tr class="kev-row"
+        {{ $huntMatch := partial "match-hunt-query.html" $s }}
+        {{ $kevInfra := partial "match-priority-infra.html" $s }}
+        <tr class="kev-row{{ if $kevInfra.matched }} infra-tier-{{ $kevInfra.tier }}{{ end }}"
             data-search="{{ $s }}"
             data-fresh="{{ if .isFresh48h }}true{{ else }}false{{ end }}"
             data-ncsc="false"
+            data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}"
             data-epss="{{ with .epss }}{{ . }}{{ else }}0{{ end }}"
             data-ransomware="{{ if eq .knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
           <td>
             <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ .cveID }}" target="_blank" rel="noopener">{{ .cveID }}</a>
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
+              {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
               {{ if .isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
               {{ if eq .knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
               <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ .vendorProject }} {{ .product }} — {{ .vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt</button>

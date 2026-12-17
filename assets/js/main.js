@@ -405,14 +405,20 @@
         kevModeBtns.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const mode = btn.dataset.kevMode;
+        let visible = 0;
         kevHomeItems.forEach((item) => {
           const isFresh = item.dataset.fresh === "true";
           const isNcsc = item.dataset.ncsc === "true";
+          const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
           const hide =
             (mode === "fresh" && !isFresh) ||
-            (mode === "ncsc" && !isNcsc);
+            (mode === "ncsc" && !isNcsc) ||
+            (mode === "infra" && !isInfra);
           item.classList.toggle("is-hidden", hide);
+          if (!hide) visible++;
         });
+        const kevEmptyEl = document.getElementById("kev-home-empty");
+        if (kevEmptyEl) kevEmptyEl.style.display = visible === 0 ? "block" : "none";
       });
     });
   }
@@ -431,10 +437,12 @@
         const score = parseFloat(item.dataset.score || "0");
         const inKev = item.dataset.inkev === "true";
         const isBrowser = item.dataset.browser === "true";
+        const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
         const matchMode =
           activeCvssMode === "all" ||
           (activeCvssMode === "9.8" && score >= 9.8) ||
-          (activeCvssMode === "kev" && inKev);
+          (activeCvssMode === "kev" && inKev) ||
+          (activeCvssMode === "infra" && isInfra);
         const matchBrowser = !hideBrowsers || !isBrowser;
         const show = matchMode && matchBrowser;
         item.classList.toggle("is-hidden", !show);
@@ -751,6 +759,7 @@
           activeKevFilter === "all" ||
           (activeKevFilter === "fresh" && row.dataset.fresh === "true") ||
           (activeKevFilter === "ncsc" && row.dataset.ncsc === "true") ||
+          (activeKevFilter === "infra" && Boolean(row.dataset.infra && row.dataset.infra !== "none")) ||
           (activeKevFilter === "highepss" && parseFloat(row.dataset.epss || "0") >= 0.1) ||
           (activeKevFilter === "ransomware" && row.dataset.ransomware === "true");
         row.style.display = matchText && matchPill ? "" : "none";
