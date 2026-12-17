@@ -1,5 +1,5 @@
 {{ define "main" }}
-<div class="cve-hunter-shell" id="cve-hunter" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}">
+<div class="cve-hunter-shell" id="cve-hunter" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}" data-ioc-db="{{ "cve-iocs.json" | relURL }}">
   <div class="page-header" style="margin-bottom:1.25rem;">
     <div class="article-meta" style="margin-bottom:0.45rem;">
       <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>

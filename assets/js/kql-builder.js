@@ -5,6 +5,7 @@
   if (!shell || !codeEl) return;
 
   const IOC_PROXY_URL = (shell.dataset.iocProxy || "").trim().replace(/\/+$/, "");
+  const IOC_DB_URL = (shell.dataset.iocDb || "/cve-iocs.json").trim();
 
   const state = {
     cve: "",
@@ -17,6 +18,39 @@
   let cachedIocDb = null;
   let lastKql = "";
   let lastFilename = "CVE-IOC-Hunt.kql";
+  let activeRequestId = 0;
+
+  const fetchWithTimeout = async (url, timeoutMs = 5000) => {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await fetch(url, controller ? { signal: controller.signal } : undefined);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  const fetchJsonSafe = async (url, fallback, timeoutMs = 5000) => {
+    try {
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return { ok: false, data: fallback };
+      const data = await res.json();
+      return { ok: true, data };
+    } catch (_) {
+      return { ok: false, data: fallback };
+    }
+  };
+
+  const fetchTextSafe = async (url, fallback = "", timeoutMs = 5000) => {
+    try {
+      const res = await fetchWithTimeout(url, timeoutMs);
+      if (!res.ok) return { ok: false, data: fallback };
+      const data = await res.text();
+      return { ok: true, data };
+    } catch (_) {
+      return { ok: false, data: fallback };
+    }
+  };
 
   const escHtml = (s) =>
     String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -39,13 +73,12 @@
 
   const loadIocDb = async () => {
     if (cachedIocDb) return cachedIocDb;
-    try {
-      const res = await fetch("/cve-iocs.json");
-      cachedIocDb = res.ok ? await res.json() : { cves: {} };
-    } catch (_) {
-      cachedIocDb = { cves: {} };
+    const res = await fetchJsonSafe(IOC_DB_URL, null, 4000);
+    if (res.ok && res.data && typeof res.data === "object" && res.data.cves && typeof res.data.cves === "object") {
+      cachedIocDb = res.data;
+      return cachedIocDb;
     }
-    return cachedIocDb;
+    return { cves: {} };
   };
 
   // Extract real exploit HTTP paths & signatures from ProjectDiscovery Nuclei CVE YAML templates
@@ -337,10 +370,15 @@
     const domains = uniq([...(intel.domains || []), ...state.extraIocs.domains]);
     const hashes = uniq([...(intel.hashes || []), ...state.extraIocs.hashes]);
     const keywords = uniq([...(intel.keywords || []), ...state.extraIocs.keywords]);
-    const pocs = intel.pocs || [];
+    const pocs = Array.isArray(intel.pocs) ? intel.pocs : [];
+    const degraded = Array.isArray(intel.degraded) ? intel.degraded : [];
 
     const pocHtml = pocs.length > 0
       ? `<div class="cve-poc-list" style="margin-top:0.5rem; margin-bottom:0;"><span class="badge badge-danger">PoCs (${pocs.length})</span>${pocs.map((p) => `<a class="badge badge-muted" href="${escHtml(p.url)}" target="_blank" rel="noopener">★${p.stars} ${escHtml(p.name)}</a>`).join("")}</div>`
+      : "";
+
+    const degradedHtml = degraded.length > 0
+      ? `<span class="badge badge-muted" title="Fallback active: baseline CVE KQL &amp; available sources are still included">⚠ Fallback (${escHtml(degraded.join(", "))})</span>`
       : "";
 
     card.classList.remove("is-hidden");
@@ -353,7 +391,8 @@
         <span class="badge ${domains.length > 0 ? "badge-danger" : "badge-muted"}">${domains.length} Domains/URLs</span>
         <span class="badge ${hashes.length > 0 ? "badge-danger" : "badge-muted"}">${hashes.length} Hashes</span>
         <span class="badge ${keywords.length > 0 ? "badge-cyan" : "badge-muted"}">${keywords.length} Exploit Keywords</span>
-        ${intel.sources.map((s) => `<span class="badge badge-muted">${escHtml(s)}</span>`).join("")}
+        ${(intel.sources || []).map((s) => `<span class="badge badge-muted">${escHtml(s)}</span>`).join("")}
+        ${degradedHtml}
       </div>
       ${intel.summary ? `<p class="cve-intel-desc">${escHtml(intel.summary.slice(0, 290))}${intel.summary.length > 290 ? "…" : ""}</p>` : ""}
       ${pocHtml}
@@ -378,6 +417,7 @@
 
     const cve = m[0];
     const year = cve.split("-")[1];
+    const reqId = ++activeRequestId;
     state.cve = cve;
     state.extraIocs = { ips: [], domains: [], hashes: [], keywords: [] };
     $("kb-cve-input").value = cve;
@@ -388,16 +428,34 @@
     card.innerHTML = `<div class="metric-dim mono">Pulling IOCs, Nuclei exploit paths, PoC-in-GitHub, GHSA &amp; FIRST EPSS for ${escHtml(cve)}...</div>`;
 
     try {
-      const [iocDb, proxyRes, ghsaRes, epssRes, pocRes, nucleiRes] = await Promise.all([
+      const [iocDb, proxyWrap, ghsaWrap, epssWrap, pocWrap, nucleiWrap] = await Promise.all([
         loadIocDb(),
         IOC_PROXY_URL
-          ? fetch(`${IOC_PROXY_URL}?cve=${encodeURIComponent(cve)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-          : Promise.resolve(null),
-        fetch(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
-        fetch(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(`https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
-        fetch(`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/${year}/${cve}.yaml`).then((r) => (r.ok ? r.text() : "")).catch(() => "")
+          ? fetchJsonSafe(`${IOC_PROXY_URL}?cve=${encodeURIComponent(cve)}`, null, 6500)
+          : Promise.resolve({ ok: true, data: null }),
+        fetchJsonSafe(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}`, [], 5000),
+        fetchJsonSafe(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, null, 5000),
+        fetchJsonSafe(`https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json`, [], 5000),
+        fetchTextSafe(`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/${year}/${cve}.yaml`, "", 5000)
       ]);
+
+      // Ignore stale responses if the user triggered another CVE lookup
+      if (reqId !== activeRequestId) return;
+
+      const proxyRes = proxyWrap && proxyWrap.ok && proxyWrap.data && typeof proxyWrap.data === "object" ? proxyWrap.data : null;
+      const ghsaRes = ghsaWrap ? ghsaWrap.data : [];
+      const epssRes = epssWrap ? epssWrap.data : null;
+      const pocRes = pocWrap ? pocWrap.data : [];
+      const nucleiRes = nucleiWrap ? nucleiWrap.data : "";
+
+      const degraded = [];
+      if (IOC_PROXY_URL) {
+        if (!proxyWrap.ok || !proxyRes) {
+          degraded.push("Live Proxy offline");
+        } else if (Array.isArray(proxyRes.degraded) && proxyRes.degraded.length > 0) {
+          degraded.push(...proxyRes.degraded.map((d) => `${d} unavailable`));
+        }
+      }
 
       const adv = Array.isArray(ghsaRes) && ghsaRes.length > 0 ? ghsaRes[0] : null;
       const summary = adv ? (adv.description || adv.summary || "") : "";
@@ -420,12 +478,13 @@
       const summaryKeywords = extractSummaryKeywords(cve, summary, pkgs);
 
       const sources = [];
-      if (proxyRes && proxyRes.sources) sources.push(...proxyRes.sources);
-      if (baked && baked.sources) sources.push(...baked.sources);
+      if (proxyRes && Array.isArray(proxyRes.sources)) sources.push(...proxyRes.sources);
+      if (baked && Array.isArray(baked.sources)) sources.push(...baked.sources);
       if (adv) sources.push("GHSA");
       if (epssPct) sources.push("FIRST EPSS");
       if (nucleiKeywords.length > 0) sources.push("Nuclei Templates");
       if (livePocs.length > 0) sources.push("PoC-in-GitHub");
+      if (sources.length === 0) sources.push("Baseline CVE Hunt");
 
       // Detect vendor/product names for inventory leg
       const swGuess = [...pkgs];
@@ -451,17 +510,38 @@
         epss,
         epssPct,
         software: uniq(swGuess),
-        ips: uniq([...(proxyRes?.ips || []), ...(baked?.ips || [])]),
-        domains: uniq([...(proxyRes?.domains || []), ...(baked?.domains || [])]),
-        hashes: uniq([...(proxyRes?.hashes || []), ...(baked?.hashes || [])]),
+        ips: uniq([...(Array.isArray(proxyRes?.ips) ? proxyRes.ips : []), ...(Array.isArray(baked?.ips) ? baked.ips : [])]),
+        domains: uniq([...(Array.isArray(proxyRes?.domains) ? proxyRes.domains : []), ...(Array.isArray(baked?.domains) ? baked.domains : [])]),
+        hashes: uniq([...(Array.isArray(proxyRes?.hashes) ? proxyRes.hashes : []), ...(Array.isArray(baked?.hashes) ? baked.hashes : [])]),
         keywords: uniq([...nucleiKeywords, ...summaryKeywords]),
-        pocs: livePocs.length > 0 ? livePocs : (baked?.pocs || []),
-        sources: uniq(sources)
+        pocs: livePocs.length > 0 ? livePocs : (Array.isArray(baked?.pocs) ? baked.pocs : []),
+        sources: uniq(sources),
+        degraded: uniq(degraded)
       };
 
       renderOutput();
+    } catch (_) {
+      if (reqId !== activeRequestId) return;
+      // Fail-safe fallback: always render a working baseline CVE KQL query
+      state.intel = {
+        summary: "",
+        cvss: 0,
+        epss: null,
+        epssPct: "",
+        software: [],
+        ips: [],
+        domains: [],
+        hashes: [],
+        keywords: [cve],
+        pocs: [],
+        sources: ["Baseline CVE Hunt"],
+        degraded: ["External APIs unavailable"]
+      };
+      renderOutput();
     } finally {
-      btn.textContent = "⚡ Generate IOC Query";
+      if (reqId === activeRequestId) {
+        btn.textContent = "⚡ Generate IOC Query";
+      }
     }
   };
 

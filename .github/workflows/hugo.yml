@@ -39,13 +39,47 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch CISA KEV, NCSC NZ, Critical CVEs, IOCs & Security News Feeds
+      - name: Setup Node.js (for Cloudflare Worker deploy)
+        if: github.event_name != 'schedule'
+        uses: actions/setup-node@v4
+        continue-on-error: true
+        with:
+          node-version: '20'
+
+      - name: Deploy Cloudflare IOC Proxy & Resolve URL (fail-safe)
+        id: worker
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
+          ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
+          DEPLOY_WORKER: ${{ github.event_name != 'schedule' }}
+        run: |
+          chmod +x ./scripts/deploy-worker.sh
+          ./scripts/deploy-worker.sh
+
+      - name: Fetch CISA KEV, NCSC NZ, Critical CVEs, IOCs & Security News Feeds (fail-safe)
+        continue-on-error: true
+        timeout-minutes: 8
         env:
           OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
           ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
         run: |
           chmod +x ./scripts/fetch-feeds.sh
           ./scripts/fetch-feeds.sh data
+
+      - name: Ensure valid fallback IOC cache exists
+        run: |
+          mkdir -p static
+          if ! jq -e '.cves | type == "object"' static/cve-iocs.json >/dev/null 2>&1; then
+            if jq -e '.cves | type == "object"' data/cve_iocs.json >/dev/null 2>&1; then
+              cp data/cve_iocs.json static/cve-iocs.json
+            else
+              echo '{"fetchedAt":"","cves":{}}' > static/cve-iocs.json
+            fi
+          fi
 
       - name: Setup Pages
         id: pages
@@ -55,7 +89,14 @@ jobs:
         env:
           HUGO_CACHEDIR: ${{ runner.temp }}/hugo_cache
           HUGO_ENVIRONMENT: production
+          RESOLVED_IOC_PROXY_URL: ${{ steps.worker.outputs.ioc_proxy_url }}
         run: |
+          if [ -n "${RESOLVED_IOC_PROXY_URL:-}" ]; then
+            export HUGO_PARAMS_IOCPROXYURL="${RESOLVED_IOC_PROXY_URL}"
+            echo "[+] Injecting live IOC proxy URL into Hugo build: ${RESOLVED_IOC_PROXY_URL}"
+          else
+            echo "[*] Building without live IOC proxy override (baked /cve-iocs.json + public IOC sources active)."
+          fi
           hugo \
             --gc \
             --minify \

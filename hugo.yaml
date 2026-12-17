@@ -57,6 +57,7 @@ params:
   critCveLimitHome: 10
   newsLimitHome: 12
   breachLimitHome: 10
-  # Optional: URL of your deployed Cloudflare Worker (see workers/cve-ioc-proxy/worker.js)
-  # to pull live AlienVault OTX + ThreatFox + GreyNoise IOCs for ANY arbitrary CVE on demand
+  # Optional fallback URL of your deployed Cloudflare Worker (see workers/cve-ioc-proxy/worker.js).
+  # In GitHub Actions, HUGO_PARAMS_IOCPROXYURL is injected automatically when CLOUDFLARE_API_TOKEN
+  # and CLOUDFLARE_ACCOUNT_ID secrets are set; leaving this blank still works via /cve-iocs.json + public APIs.
   iocProxyURL: ""

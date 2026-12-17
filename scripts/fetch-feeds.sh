@@ -401,6 +401,20 @@ echo "[*] Enriching top KEV & Critical CVEs with PoCs and IOCs..."
 IOC_NDJSON="$TMP_DIR/cve_iocs.ndjson"
 : > "$IOC_NDJSON"
 
+merge_json_arrays() {
+  local a="${1:-[]}"
+  local b="${2:-[]}"
+  local limit="${3:-40}"
+  [ -n "$a" ] || a="[]"
+  [ -n "$b" ] || b="[]"
+  jq -nc --argjson a "$a" --argjson b "$b" --argjson lim "$limit" \
+    '((if ($a | type) == "array" then $a else [] end) + (if ($b | type) == "array" then $b else [] end)) | map(select(. != null and . != "")) | unique | .[0:$lim]' \
+    2>/dev/null || printf '%s' "$a"
+}
+
+[ -f "$DATA_DIR/kev.json" ] || echo '{"vulnerabilities":[]}' > "$DATA_DIR/kev.json"
+[ -f "$DATA_DIR/critical_cves.json" ] || echo '{"cves":[]}' > "$DATA_DIR/critical_cves.json"
+
 TOP_IOC_CVES="$(jq -rn \
   --slurpfile kev "$DATA_DIR/kev.json" \
   --slurpfile crit "$DATA_DIR/critical_cves.json" '
@@ -412,7 +426,12 @@ TOP_IOC_CVES="$(jq -rn \
   | unique
   | .[0:30]
   | .[]
-')"
+' 2>/dev/null || true)"
+
+OTX_FAILS=0
+OTX_TRIPPED=false
+TF_FAILS=0
+TF_TRIPPED=false
 
 for cve in $TOP_IOC_CVES; do
   year="$(printf '%s' "$cve" | cut -d'-' -f2)"
@@ -426,56 +445,81 @@ for cve in $TOP_IOC_CVES; do
   if curl -fsSL --max-time 6 -A "secnotes-feed-fetcher/1.0" \
       "https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json" \
       -o "$TMP_DIR/poc_${cve}.json" 2>/dev/null; then
-    pocs_json="$(jq '
+    pocs_json="$(jq -c '
       (if type == "array" then . else [] end)
       | sort_by(.stargazers_count // 0) | reverse | .[0:5]
       | map({name: .name, url: .html_url, stars: (.stargazers_count // 0), desc: (.description // "")})
     ' "$TMP_DIR/poc_${cve}.json" 2>/dev/null || echo '[]')"
+    [ -n "$pocs_json" ] || pocs_json="[]"
     if [ "$pocs_json" != "[]" ]; then
-      sources_json="$(jq -n --argjson s "$sources_json" '$s + ["PoC-in-GitHub"]')"
+      sources_json="$(merge_json_arrays "$sources_json" '["PoC-in-GitHub"]' 10)"
     fi
   fi
 
   # 6b. AlienVault OTX Pulse IOCs (auto-enabled when OTX_API_KEY secret is set)
-  if [ -n "${OTX_API_KEY:-}" ]; then
+  if [ -n "${OTX_API_KEY:-}" ] && [ "$OTX_TRIPPED" = false ]; then
     if curl -fsSL --max-time 10 -H "X-OTX-API-KEY: ${OTX_API_KEY}" \
         "https://otx.alienvault.com/api/v1/indicators/cve/${cve}/general" \
         -o "$TMP_DIR/otx_${cve}.json" 2>/dev/null; then
-      pulse_ids="$(jq -r '(.pulse_info.pulses // [])[0:5][].id' "$TMP_DIR/otx_${cve}.json" 2>/dev/null || true)"
+      OTX_FAILS=0
+      otx_had_iocs=false
+      pulse_ids="$(jq -r '(.pulse_info.pulses // [])[0:5][]?.id // empty' "$TMP_DIR/otx_${cve}.json" 2>/dev/null || true)"
       for pid in $pulse_ids; do
         if curl -fsSL --max-time 8 -H "X-OTX-API-KEY: ${OTX_API_KEY}" \
             "https://otx.alienvault.com/api/v1/pulses/${pid}/indicators?limit=40" \
             -o "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null; then
-          p_ips="$(jq '[(.results // [])[] | select(.type == "IPv4") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
-          p_doms="$(jq '[(.results // [])[] | select(.type == "domain" or .type == "hostname" or .type == "URL") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
-          p_hash="$(jq '[(.results // [])[] | select(.type == "FileHash-SHA256" or .type == "FileHash-SHA1" or .type == "FileHash-MD5") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
-          ips_json="$(jq -n --argjson a "$ips_json" --argjson b "$p_ips" '($a + $b) | unique | .[0:40]')"
-          domains_json="$(jq -n --argjson a "$domains_json" --argjson b "$p_doms" '($a + $b) | unique | .[0:40]')"
-          hashes_json="$(jq -n --argjson a "$hashes_json" --argjson b "$p_hash" '($a + $b) | unique | .[0:40]')"
+          p_ips="$(jq -c '[(.results // [])[]? | select(.type == "IPv4") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          p_doms="$(jq -c '[(.results // [])[]? | select(.type == "domain" or .type == "hostname" or .type == "URL") | .indicator]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          p_hash="$(jq -c '[(.results // [])[]? | select(.type == "FileHash-SHA256" or .type == "FileHash-SHA1" or .type == "FileHash-MD5") | (.indicator | ascii_downcase)]' "$TMP_DIR/otx_p_${pid}.json" 2>/dev/null || echo '[]')"
+          [ -n "$p_ips" ] || p_ips="[]"
+          [ -n "$p_doms" ] || p_doms="[]"
+          [ -n "$p_hash" ] || p_hash="[]"
+          if [ "$p_ips" != "[]" ] || [ "$p_doms" != "[]" ] || [ "$p_hash" != "[]" ]; then
+            otx_had_iocs=true
+          fi
+          ips_json="$(merge_json_arrays "$ips_json" "$p_ips" 40)"
+          domains_json="$(merge_json_arrays "$domains_json" "$p_doms" 40)"
+          hashes_json="$(merge_json_arrays "$hashes_json" "$p_hash" 40)"
         fi
       done
-      if [ "$ips_json" != "[]" ] || [ "$domains_json" != "[]" ] || [ "$hashes_json" != "[]" ]; then
-        sources_json="$(jq -n --argjson s "$sources_json" '$s + ["AlienVault OTX"] | unique')"
+      if [ "$otx_had_iocs" = true ]; then
+        sources_json="$(merge_json_arrays "$sources_json" '["AlienVault OTX"]' 10)"
+      fi
+    else
+      OTX_FAILS=$((OTX_FAILS + 1))
+      if [ "$OTX_FAILS" -ge 3 ]; then
+        OTX_TRIPPED=true
+        echo "[!] Warning: AlienVault OTX failed 3 consecutive requests; skipping remaining OTX lookups for this run."
       fi
     fi
   fi
 
   # 6c. abuse.ch ThreatFox IOCs by CVE tag (auto-enabled when ABUSECH_AUTH_KEY secret is set)
-  if [ -n "${ABUSECH_AUTH_KEY:-}" ]; then
+  if [ -n "${ABUSECH_AUTH_KEY:-}" ] && [ "$TF_TRIPPED" = false ]; then
     if curl -fsSL --max-time 10 -X POST \
         -H "Auth-Key: ${ABUSECH_AUTH_KEY}" \
         -H "Content-Type: application/json" \
         -d "{\"query\":\"taginfo\",\"tag\":\"${cve}\",\"limit\":40}" \
         "https://threatfox-api.abuse.ch/api/v1/" \
         -o "$TMP_DIR/tf_${cve}.json" 2>/dev/null; then
-      tf_ips="$(jq '[(.data // [])[]? | select(.ioc_type == "ip:port" or .ioc_type == "ip") | (.ioc | split(":")[0])]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
-      tf_doms="$(jq '[(.data // [])[]? | select(.ioc_type == "domain" or .ioc_type == "url") | .ioc]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
-      tf_hash="$(jq '[(.data // [])[]? | select(.ioc_type == "sha256_hash" or .ioc_type == "md5_hash") | .ioc]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
-      ips_json="$(jq -n --argjson a "$ips_json" --argjson b "$tf_ips" '($a + $b) | unique | .[0:40]')"
-      domains_json="$(jq -n --argjson a "$domains_json" --argjson b "$tf_doms" '($a + $b) | unique | .[0:40]')"
-      hashes_json="$(jq -n --argjson a "$hashes_json" --argjson b "$tf_hash" '($a + $b) | unique | .[0:40]')"
+      TF_FAILS=0
+      tf_ips="$(jq -c '[ (if (.data | type) == "array" then .data else [] end)[] | select(.ioc_type == "ip:port" or .ioc_type == "ip") | (.ioc | split(":")[0]) ]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      tf_doms="$(jq -c '[ (if (.data | type) == "array" then .data else [] end)[] | select(.ioc_type == "domain" or .ioc_type == "url") | .ioc ]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      tf_hash="$(jq -c '[ (if (.data | type) == "array" then .data else [] end)[] | select(.ioc_type == "sha256_hash" or .ioc_type == "sha1_hash" or .ioc_type == "md5_hash") | (.ioc | ascii_downcase) ]' "$TMP_DIR/tf_${cve}.json" 2>/dev/null || echo '[]')"
+      [ -n "$tf_ips" ] || tf_ips="[]"
+      [ -n "$tf_doms" ] || tf_doms="[]"
+      [ -n "$tf_hash" ] || tf_hash="[]"
+      ips_json="$(merge_json_arrays "$ips_json" "$tf_ips" 40)"
+      domains_json="$(merge_json_arrays "$domains_json" "$tf_doms" 40)"
+      hashes_json="$(merge_json_arrays "$hashes_json" "$tf_hash" 40)"
       if [ "$tf_ips" != "[]" ] || [ "$tf_doms" != "[]" ] || [ "$tf_hash" != "[]" ]; then
-        sources_json="$(jq -n --argjson s "$sources_json" '$s + ["ThreatFox"] | unique')"
+        sources_json="$(merge_json_arrays "$sources_json" '["ThreatFox"]' 10)"
+      fi
+    else
+      TF_FAILS=$((TF_FAILS + 1))
+      if [ "$TF_FAILS" -ge 3 ]; then
+        TF_TRIPPED=true
+        echo "[!] Warning: abuse.ch ThreatFox failed 3 consecutive requests; skipping remaining ThreatFox lookups for this run."
       fi
     fi
   fi
@@ -488,19 +532,62 @@ for cve in $TOP_IOC_CVES; do
       --argjson domains "$domains_json" \
       --argjson hashes "$hashes_json" \
       --argjson sources "$sources_json" \
-      '{cve: $cve, sources: $sources, pocs: $pocs, ips: $ips, domains: $domains, hashes: $hashes}' >> "$IOC_NDJSON"
+      '{cve: $cve, sources: $sources, pocs: $pocs, ips: $ips, domains: $domains, hashes: $hashes}' >> "$IOC_NDJSON" || true
   fi
 done
 
 mkdir -p static
 if [ -s "$IOC_NDJSON" ]; then
-  jq -s --arg fetched "$NOW_UTC" '{
-    fetchedAt: $fetched,
-    cves: (map({key: .cve, value: .}) | from_entries)
-  }' "$IOC_NDJSON" > "$DATA_DIR/cve_iocs.json"
-  cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
-  echo "[+] Saved PoC/IOC enrichment for $(jq '.cves | length' "$DATA_DIR/cve_iocs.json") CVEs to $DATA_DIR/cve_iocs.json & static/cve-iocs.json"
+  EXISTING_IOC_FILE="$TMP_DIR/existing_cve_iocs.json"
+  if [ -f "$DATA_DIR/cve_iocs.json" ] && jq -e '.cves | type == "object"' "$DATA_DIR/cve_iocs.json" >/dev/null 2>&1; then
+    cp "$DATA_DIR/cve_iocs.json" "$EXISTING_IOC_FILE"
+  else
+    echo '{"fetchedAt":"","cves":{}}' > "$EXISTING_IOC_FILE"
+  fi
+
+  # Merge fresh IOCs with previously cached entries so a temporary API outage
+  # never wipes out previously collected IOCs for a CVE.
+  if jq -s --arg fetched "$NOW_UTC" --slurpfile prev "$EXISTING_IOC_FILE" '
+    ($prev[0].cves // {}) as $old
+    | (map({key: .cve, value: .}) | from_entries) as $fresh
+    | ($fresh | keys) as $freshKeys
+    | (
+        reduce (($old | keys) + $freshKeys | unique)[] as $k (
+          {};
+          ($old[$k] // {cve: $k, sources: [], pocs: [], ips: [], domains: [], hashes: []}) as $o
+          | ($fresh[$k] // null) as $n
+          | if $n == null then
+              . + {($k): $o}
+            else
+              . + {($k): {
+                cve: $k,
+                sources: ((($n.sources // []) + ($o.sources // [])) | unique),
+                pocs: (if (($n.pocs // []) | length) > 0 then $n.pocs else ($o.pocs // []) end),
+                ips: ((($n.ips // []) + ($o.ips // [])) | unique | .[0:40]),
+                domains: ((($n.domains // []) + ($o.domains // [])) | unique | .[0:40]),
+                hashes: ((($n.hashes // []) + ($o.hashes // [])) | unique | .[0:40])
+              }}
+            end
+        )
+      ) as $merged
+    | (
+        ($freshKeys + (($old | keys) - $freshKeys))
+        | .[0:60]
+        | map({key: ., value: $merged[.]})
+        | from_entries
+      ) as $capped
+    | { fetchedAt: $fetched, cves: $capped }
+  ' "$IOC_NDJSON" > "$TMP_DIR/cve_iocs_merged.json"; then
+    mv "$TMP_DIR/cve_iocs_merged.json" "$DATA_DIR/cve_iocs.json"
+    cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
+    echo "[+] Saved PoC/IOC enrichment for $(jq '.cves | length' "$DATA_DIR/cve_iocs.json") CVEs to $DATA_DIR/cve_iocs.json & static/cve-iocs.json"
+  else
+    echo "[!] Warning: Failed to merge IOC enrichment; keeping existing $DATA_DIR/cve_iocs.json"
+    [ -f "$DATA_DIR/cve_iocs.json" ] || echo '{"fetchedAt":"","cves":{}}' > "$DATA_DIR/cve_iocs.json"
+    cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
+  fi
 else
+  echo "[!] Warning: No fresh CVE IOCs fetched this run; keeping existing $DATA_DIR/cve_iocs.json"
   [ -f "$DATA_DIR/cve_iocs.json" ] || echo '{"fetchedAt":"","cves":{}}' > "$DATA_DIR/cve_iocs.json"
   cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
 fi
