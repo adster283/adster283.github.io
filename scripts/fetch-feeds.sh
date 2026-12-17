@@ -237,8 +237,7 @@ parse_rss() {
 
   tr '\r\n' '  ' < "$xml_file" \
     | sed 's/<item[^>]*>/\n<item>/g' \
-    | grep '^<item>' \
-    | head -n "$max_items" \
+    | awk -v max="$max_items" '/^<item>/{if (++c <= max) print}' \
     | while IFS= read -r item; do
         title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/&#39;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&#8217;/'"'"'/g; s/&#8216;/'"'"'/g; s/&#8220;/"/g; s/&#8221;/"/g; s/&#8211;/-/g; s/&#8212;/—/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
         link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*>\([^<]*\)<\/link>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -270,13 +269,13 @@ echo "[*] Fetching security news & breach RSS feeds..."
 NEWS_NDJSON="$TMP_DIR/news.ndjson"
 : > "$NEWS_NDJSON"
 
-parse_rss "The Hacker News" "https://feeds.feedburner.com/TheHackersNews" 10 "news" >> "$NEWS_NDJSON"
-parse_rss "BleepingComputer" "https://www.bleepingcomputer.com/feed/" 10 "news" >> "$NEWS_NDJSON"
-parse_rss "DataBreaches.net" "https://databreaches.net/feed/" 10 "breach" >> "$NEWS_NDJSON"
-parse_rss "The Record" "https://therecord.media/feed" 8 "news" >> "$NEWS_NDJSON"
-parse_rss "SecurityWeek" "https://feeds.feedburner.com/securityweek" 8 "news" >> "$NEWS_NDJSON"
-parse_rss "CISA" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 6 "advisory" >> "$NEWS_NDJSON"
-parse_rss "MSRC" "https://msrc.microsoft.com/blog/feed" 6 "advisory" >> "$NEWS_NDJSON"
+parse_rss "The Hacker News" "https://feeds.feedburner.com/TheHackersNews" 10 "news" >> "$NEWS_NDJSON" || true
+parse_rss "BleepingComputer" "https://www.bleepingcomputer.com/feed/" 10 "news" >> "$NEWS_NDJSON" || true
+parse_rss "DataBreaches.net" "https://databreaches.net/feed/" 10 "breach" >> "$NEWS_NDJSON" || true
+parse_rss "The Record" "https://therecord.media/feed" 8 "news" >> "$NEWS_NDJSON" || true
+parse_rss "SecurityWeek" "https://feeds.feedburner.com/securityweek" 8 "news" >> "$NEWS_NDJSON" || true
+parse_rss "CISA" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 6 "advisory" >> "$NEWS_NDJSON" || true
+parse_rss "MSRC" "https://msrc.microsoft.com/blog/feed" 6 "advisory" >> "$NEWS_NDJSON" || true
 
 if [ -s "$NEWS_NDJSON" ]; then
   jq -s --arg fetched "$NOW_UTC" '{
@@ -353,7 +352,7 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
   # Extract alert links (/alerts/<slug>) and nearby titles/CVEs/dates cleanly
   tr '\r\n' '  ' < "$TMP_DIR/ncsc_alerts.html" \
     | grep -oE '<a[^>]+href="/alerts/[^"#?]+/"[^>]*>[^<]{8,220}</a>' \
-    | head -n 15 \
+    | awk 'NR <= 15' \
     | while IFS= read -r anchor; do
         href="$(printf '%s' "$anchor" | sed -n 's/.*href="\([^"]*\)".*/\1/p')"
         title="$(printf '%s' "$anchor" | sed -n 's/.*>\([^<]*\)<\/a>.*/\1/p' | sed 's/&amp;/\&/g; s/&#039;/'"'"'/g; s/&quot;/"/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -380,7 +379,7 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
             summary: ("NCSC NZ Alert: " + $title),
             url: $url
           }'
-      done >> "$NCSC_NDJSON"
+      done >> "$NCSC_NDJSON" || true
 fi
 
 if [ -s "$NCSC_NDJSON" ]; then
