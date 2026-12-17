@@ -56,10 +56,11 @@ Clicking **`⚡ Hunt`** on any KEV, Critical CVE, or NCSC NZ alert opens a two-o
 1. **Software Installed & Running KQL (Exposure & Triage):** One-click copies the matched collection template (e.g., *Fortinet*, *Palo Alto*, *Veeam/Hyper-V*, *Zscaler/Netskope*, *IIS/Exchange*) with the CVE pre-filled — outputs ranked `TriagePriority`, `PatchWave`, and `RecommendedActions`.
 2. **Post-Exploitation IOC Hunt KQL:** Opens the live IOC Builder (or quick-copies a ready-to-run IOC hunt) correlating known malicious IPs, domains, hashes, Nuclei exploit URI paths, and Defender alerts.
 
-### Bulk CVE-to-IOC & Shareable Links ([`/hunting/builder/`](/hunting/builder/))
+### Bulk CVE-to-KQL & Shareable Links ([`/hunting/builder/`](/hunting/builder/))
+- **3 One-Click Query Modes:** Switch cleanly between **`⚡ IOC + Devices`** (combined correlation), **`🎯 IOC Hunt`** (post-exploitation IPs, domains, hashes, Nuclei exploit paths & Defender alerts only), and **`💻 Affected Devices`** (fast Defender TVM + installed software inventory only).
 - **Single or Bulk:** Enter one CVE, a comma-separated list (`CVE-2024-1709, CVE-2021-44228`), or expand **📋 Bulk Advisory Mode** to paste an entire NCSC NZ / CISA / Patch Tuesday bulletin. All unique CVEs (up to 15) are extracted and merged into **one unified Defender XDR or Sentinel KQL query**.
 - **Extra IOC Paste:** Expand **`+ Paste extra IOCs`** to drop in raw or defanged IPs, URLs, or hashes from a ticket — they auto-refang and merge straight into the KQL.
-- **Shareable URLs:** Click **🔗 Copy Share Link** to share the exact CVE(s), platform (`xdr` / `sentinel`), and lookback (`7d` / `30d` / `90d`) with a teammate.
+- **Shareable URLs:** Click **🔗 Copy Share Link** to share the exact CVE(s), query mode (`both` / `ioc` / `device`), platform (`xdr` / `sentinel`), and lookback (`7d` / `30d` / `90d`) with a teammate.
 
 ### User Investigation Templates ([`/hunting/templates/`](/hunting/templates/))
 Filter by **`User Investigation`** to grab plug-and-play KQL templates where you drop in a user's **Display Name, UPN/Email, SamAccountName, or Entra Object ID** and immediately summarize:

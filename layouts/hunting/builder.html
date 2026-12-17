@@ -22,11 +22,11 @@
     <div class="article-meta" style="margin-bottom:0.45rem;">
       <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
       <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Software Exposure Templates</a>
-      <span class="badge badge-accent">⚡ SINGLE OR BULK CVE → IOC HUNT</span>
+      <span class="badge badge-accent">⚡ SINGLE OR BULK CVE → IOC OR DEVICE KQL</span>
       <span class="badge badge-muted" title="Sends only extracted CVE IDs to your Cloudflare Worker, GHSA, FIRST EPSS, Nuclei & PoC-in-GitHub">🌐 Live Lookup (CVE IDs only)</span>
     </div>
-    <h1>CVE → IOC KQL Generator</h1>
-    <p>Drop in a single CVE, a comma-separated list, or paste an entire security advisory. Auto-extracts every CVE, pulls live IOCs (IPs, domains/URLs, hashes, exploit paths &amp; PoCs), and outputs one shareable Defender XDR or Sentinel query.</p>
+    <h1>CVE → KQL Builder (IOCs &amp; Affected Devices)</h1>
+    <p>Drop in a single CVE, a comma-separated list, or paste an entire security advisory. Switch in one click between <strong>Affected Devices Only</strong> (Defender TVM + installed software), <strong>IOC Hunt Only</strong> (IPs, domains, hashes, exploit paths &amp; alerts), or <strong>Combined</strong> — shareable for Defender XDR or Sentinel.</p>
   </div>
 
   <!-- Single / Comma / Advisory Input Box -->
@@ -41,7 +41,7 @@
                spellcheck="false"
                aria-label="Enter one or more CVE numbers or paste advisory text">
       </div>
-      <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Generate IOC Query</button>
+      <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Generate KQL</button>
     </div>
 
     <details class="cve-bulk-drawer" id="kb-bulk-drawer">
@@ -65,6 +65,11 @@
         {{ end }}
       </div>
       <div class="cve-hero-opts">
+        <div class="mini-tabs" role="group" aria-label="Query Mode">
+          <button type="button" class="mini-tab active" data-mode="both" title="Correlate affected devices + post-exploitation IOCs in one query">⚡ IOC + Devices</button>
+          <button type="button" class="mini-tab" data-mode="ioc" title="Post-exploitation IOCs, exploit paths & Defender alerts only">🎯 IOC Hunt</button>
+          <button type="button" class="mini-tab" data-mode="device" title="Affected devices via Defender TVM + installed software inventory only">💻 Affected Devices</button>
+        </div>
         <div class="mini-tabs" role="group" aria-label="Platform">
           <button type="button" class="mini-tab active" data-platform="xdr">Defender XDR</button>
           <button type="button" class="mini-tab" data-platform="sentinel">Sentinel</button>

@@ -10,6 +10,7 @@
 
   const state = {
     cves: [],
+    mode: "both", // "both" | "ioc" | "device"
     platform: "xdr",
     lookback: "30d",
     intel: null,
@@ -76,6 +77,7 @@
       } else {
         url.searchParams.set("cves", state.cves.join(","));
       }
+      url.searchParams.set("mode", state.mode);
       url.searchParams.set("platform", state.platform);
       url.searchParams.set("lookback", state.lookback);
       window.history.replaceState({}, "", url.toString());
@@ -172,12 +174,13 @@
   const buildKql = () => {
     const intel = state.intel;
     if (!intel || state.cves.length === 0) {
-      return `// Enter one or more CVE IDs above (e.g. CVE-2024-1709 or paste a full advisory)\n// and click "Generate IOC Query" to build a ready-to-paste Defender XDR / Sentinel hunt.`;
+      return `// Enter one or more CVE IDs above (e.g. CVE-2024-1709 or paste a full advisory)\n// and choose "IOC + Devices", "IOC Hunt", or "Affected Devices" to build your KQL.`;
     }
 
     const cves = state.cves;
     const isBulk = cves.length > 1;
     const label = isBulk ? `${cves.length}-CVEs-Bulk` : cves[0];
+    const mode = state.mode || "both";
     const tsCol = state.platform === "sentinel" ? "TimeGenerated" : "Timestamp";
     const ips = uniq([...(intel.ips || []), ...state.extraIocs.ips]);
     const domains = uniq([...(intel.domains || []), ...state.extraIocs.domains]);
@@ -191,11 +194,102 @@
     const hasKeywords = keywords.length > 0;
     const hasSoftware = software.length > 0;
 
+    // ------------------------------------------------------------------------
+    // MODE A: AFFECTED DEVICES ONLY (Fast Defender TVM + Software Inventory)
+    // ------------------------------------------------------------------------
+    if (mode === "device") {
+      const lines = [];
+      lines.push(`// Name: ${label}-Affected-Devices`);
+      lines.push(`// Purpose: Identify all devices vulnerable to ${cves.join(", ")} via Defender TVM${hasSoftware ? " + installed software inventory" : ""}.`);
+      lines.push(`// Platform: ${state.platform === "sentinel" ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | Lookback: ${state.lookback}`);
+      lines.push(`// *************************************************************************`);
+      lines.push(`let Lookback = ${state.lookback};`);
+      if (isBulk) {
+        lines.push(`let TargetCves = ${fmtDynamic(cves)};`);
+      } else {
+        lines.push(`let TargetCve = "${escKql(cves[0])}";`);
+      }
+      if (hasSoftware) lines.push(`let TargetSoftware = ${fmtDynamic(software)};`);
+
+      const devLegs = [];
+      devLegs.push([
+        `    DeviceTvmSoftwareVulnerabilities`,
+        `    | where ${isBulk ? "CveId in~ (TargetCves)" : "CveId =~ TargetCve"}`,
+        `    | project DeviceId, DeviceName,`,
+        `              MatchType = "TVM Confirmed CVE",`,
+        `              CveId,`,
+        `              Software = strcat(SoftwareName, " ", SoftwareVersion),`,
+        `              Severity = VulnerabilitySeverityLevel,`,
+        `              Fix = RecommendedSecurityUpdate`
+      ].join("\n"));
+
+      if (hasSoftware) {
+        devLegs.push([
+          `    DeviceTvmSoftwareInventory`,
+          `    | where SoftwareName has_any (TargetSoftware)`,
+          `    | project DeviceId, DeviceName,`,
+          `              MatchType = "Software Installed (Verify Version)",`,
+          `              CveId = "",`,
+          `              Software = strcat(SoftwareName, " ", SoftwareVersion),`,
+          `              Severity = "",`,
+          `              Fix = ""`
+        ].join("\n"));
+      }
+
+      if (devLegs.length > 1) {
+        lines.push(`union`);
+        lines.push(devLegs.map((l) => `(\n${l}\n)`).join(",\n"));
+      } else {
+        lines.push(devLegs[0].replace(/^    /gm, ""));
+      }
+
+      lines.push(`| where isnotempty(DeviceId)`);
+      lines.push(`| summarize`);
+      lines.push(`    ObservedName = take_any(DeviceName),`);
+      lines.push(`    ConfirmedCveHits = countif(MatchType == "TVM Confirmed CVE"),`);
+      lines.push(`    ConfirmedCves = make_set_if(CveId, isnotempty(CveId), 20),`);
+      lines.push(`    AffectedSoftware = make_set(Software, 20),`);
+      lines.push(`    Severities = make_set_if(Severity, isnotempty(Severity), 5),`);
+      lines.push(`    RecommendedFixes = make_set_if(Fix, isnotempty(Fix), 10)`);
+      lines.push(`  by DeviceId`);
+      lines.push(`| join kind=leftouter (`);
+      lines.push(`    DeviceInfo`);
+      lines.push(`    | where ${tsCol} > ago(Lookback)`);
+      lines.push(`    | summarize arg_max(${tsCol}, *) by DeviceId`);
+      lines.push(`    | project DeviceId, InventoryName = DeviceName, OSPlatform, OSVersion, DeviceCategory, IsInternetFacing, ExposureLevel, PublicIP, LoggedOnUsers`);
+      lines.push(`) on DeviceId`);
+      lines.push(`| extend DeviceName = coalesce(InventoryName, ObservedName, DeviceId)`);
+      lines.push(`| extend CveConfirmed = iff(ConfirmedCveHits > 0, "YES - Confirmed Vulnerable (TVM)", "Software Present - Verify Version")`);
+      lines.push(`| extend TriagePriority = case(`);
+      lines.push(`    ConfirmedCveHits > 0 and IsInternetFacing == true, "1 - URGENT PATCH: Confirmed vulnerable internet-facing host",`);
+      lines.push(`    ConfirmedCveHits > 0 and ExposureLevel =~ "High", "2 - HIGH: Confirmed vulnerable high-exposure host",`);
+      lines.push(`    ConfirmedCveHits > 0, "3 - PATCH: Confirmed vulnerable internal host",`);
+      lines.push(`    IsInternetFacing == true, "4 - AUDIT: Target software on internet-facing host",`);
+      lines.push(`    "5 - AUDIT: Target software installed (verify version)"`);
+      lines.push(`)`);
+      lines.push(`| extend PatchWave = case(`);
+      lines.push(`    ConfirmedCveHits > 0 and IsInternetFacing == true, "Wave 1",`);
+      lines.push(`    ConfirmedCveHits > 0 and ExposureLevel =~ "High", "Wave 2",`);
+      lines.push(`    ConfirmedCveHits > 0, "Wave 3",`);
+      lines.push(`    "Wave 4"`);
+      lines.push(`)`);
+      lines.push(`| project TriagePriority, PatchWave, CveConfirmed, DeviceName, DeviceId, OSPlatform, OSVersion, DeviceCategory, IsInternetFacing, PublicIP, ExposureLevel, ConfirmedCves, AffectedSoftware, RecommendedFixes, LoggedOnUsers`);
+      lines.push(`| order by TriagePriority asc, ConfirmedCveHits desc, IsInternetFacing desc`);
+      return lines.join("\n");
+    }
+
+    // ------------------------------------------------------------------------
+    // MODE B: IOC HUNT ONLY  |  MODE C: COMBINED (IOC + DEVICES)
+    // ------------------------------------------------------------------------
+    const includeDevices = mode === "both";
     const lines = [];
-    lines.push(`// Name: ${label}-IOC-and-Exposure-Hunt`);
-    lines.push(`// Purpose: Hunt known IOCs (IPs, domains/URLs, hashes, exploit keywords) & TVM exposure for ${cves.join(", ")}.`);
+    lines.push(`// Name: ${label}-${includeDevices ? "IOC-and-Device-Hunt" : "IOC-Hunt"}`);
+    lines.push(`// Purpose: Hunt ${includeDevices ? "known IOCs, exploit paths, alerts & TVM affected devices" : "post-exploitation IOCs (IPs, domains/URLs, hashes, exploit paths & alerts) only"} for ${cves.join(", ")}.`);
     if (intel.sources.length > 0) {
       lines.push(`// Intel Sources: ${intel.sources.join(", ")}`);
+    }
+    if (!hasIps && !hasDomains && !hasHashes) {
+      lines.push(`// Tip: No public IP/domain/hash IOCs reported yet — hunting exploit keywords & Defender alerts (expand "+ Paste extra IOCs" to add custom indicators).`);
     }
     lines.push(`// Platform: ${state.platform === "sentinel" ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | Lookback: ${state.lookback}`);
     lines.push(`// *************************************************************************`);
@@ -213,26 +307,28 @@
 
     const legs = [];
 
-    // 1. Direct TVM CVE Exposure
-    legs.push([
-      `    DeviceTvmSoftwareVulnerabilities`,
-      `    | where ${isBulk ? "CveId in~ (TargetCves)" : "CveId =~ TargetCve"}`,
-      `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
-      `              Signal = "Vulnerable (TVM CVE)",`,
-      `              Indicator = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")"),`,
-      `              Detail = strcat("Severity: ", VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate)`
-    ].join("\n"));
-
-    // 2. Software Inventory fallback
-    if (hasSoftware) {
+    if (includeDevices) {
+      // 1. Direct TVM CVE Exposure
       legs.push([
-        `    DeviceTvmSoftwareInventory`,
-        `    | where SoftwareName has_any (TargetSoftware)`,
+        `    DeviceTvmSoftwareVulnerabilities`,
+        `    | where ${isBulk ? "CveId in~ (TargetCves)" : "CveId =~ TargetCve"}`,
         `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
-        `              Signal = "Affected software installed",`,
-        `              Indicator = strcat(SoftwareName, " ", SoftwareVersion),`,
-        `              Detail = strcat("Vendor: ", SoftwareVendor, " | OS: ", OSPlatform)`
+        `              Signal = "Vulnerable (TVM CVE)",`,
+        `              Indicator = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")"),`,
+        `              Detail = strcat("Severity: ", VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate)`
       ].join("\n"));
+
+      // 2. Software Inventory fallback
+      if (hasSoftware) {
+        legs.push([
+          `    DeviceTvmSoftwareInventory`,
+          `    | where SoftwareName has_any (TargetSoftware)`,
+          `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
+          `              Signal = "Affected software installed",`,
+          `              Indicator = strcat(SoftwareName, " ", SoftwareVersion),`,
+          `              Detail = strcat("Vendor: ", SoftwareVendor, " | OS: ", OSPlatform)`
+        ].join("\n"));
+      }
     }
 
     // 3. Network IOCs
@@ -318,8 +414,10 @@
     lines.push(`    IocHits = countif(Signal startswith "Known IOC hit"),`);
     lines.push(`    KeywordHits = countif(Signal startswith "Exploit keyword hit"),`);
     lines.push(`    AlertHits = countif(Signal == "Related Defender alert"),`);
-    lines.push(`    IsVulnerableCve = countif(Signal == "Vulnerable (TVM CVE)") > 0,`);
-    lines.push(`    IsSoftwarePresent = countif(Signal == "Affected software installed") > 0,`);
+    if (includeDevices) {
+      lines.push(`    IsVulnerableCve = countif(Signal == "Vulnerable (TVM CVE)") > 0,`);
+      lines.push(`    IsSoftwarePresent = countif(Signal == "Affected software installed") > 0,`);
+    }
     lines.push(`    MatchedIndicators = make_set(Indicator, 25),`);
     lines.push(`    LastActivity = max(EventTime),`);
     lines.push(`    Evidence = make_set_if(strcat(tostring(EventTime), " | ", Signal, " | ", Detail), Signal !in ("Vulnerable (TVM CVE)", "Affected software installed"), 20)`);
@@ -331,23 +429,33 @@
     lines.push(`    | project DeviceId, InventoryName = DeviceName, OSPlatform, DeviceCategory, IsInternetFacing, ExposureLevel, PublicIP`);
     lines.push(`) on DeviceId`);
     lines.push(`| extend DeviceName = coalesce(InventoryName, ObservedName, DeviceId)`);
-    lines.push(`| extend TriagePriority = case(`);
-    lines.push(`    IocHits > 0, "1 - CRITICAL: Confirmed Known IOC hit — Isolate & Investigate",`);
-    lines.push(`    AlertHits > 0 or KeywordHits > 0, "2 - HIGH: Related alert or exploit keyword observed",`);
-    lines.push(`    IsVulnerableCve and IsInternetFacing == true, "3 - URGENT PATCH: Vulnerable internet-facing host",`);
-    lines.push(`    IsVulnerableCve and ExposureLevel =~ "High", "4 - ELEVATED: Vulnerable high-exposure host",`);
-    lines.push(`    IsVulnerableCve, "5 - PATCH: Vulnerable internal host",`);
-    lines.push(`    "6 - AUDIT: Target software installed (verify version)"`);
-    lines.push(`)`);
-    lines.push(`| extend PatchWave = case(`);
-    lines.push(`    IocHits > 0 or AlertHits > 0, "IR / Isolate",`);
-    lines.push(`    IsInternetFacing == true, "Wave 1",`);
-    lines.push(`    ExposureLevel =~ "High", "Wave 2",`);
-    lines.push(`    IsVulnerableCve, "Wave 3",`);
-    lines.push(`    "Wave 4"`);
-    lines.push(`)`);
-    lines.push(`| project TriagePriority, PatchWave, DeviceName, DeviceId, OSPlatform, IsInternetFacing, PublicIP, ExposureLevel, IocHits, KeywordHits, AlertHits, IsVulnerableCve, MatchedIndicators, LastActivity, Evidence`);
-    lines.push(`| order by TriagePriority asc, IocHits desc, LastActivity desc`);
+    if (includeDevices) {
+      lines.push(`| extend TriagePriority = case(`);
+      lines.push(`    IocHits > 0, "1 - CRITICAL: Confirmed Known IOC hit — Isolate & Investigate",`);
+      lines.push(`    AlertHits > 0 or KeywordHits > 0, "2 - HIGH: Related alert or exploit keyword observed",`);
+      lines.push(`    IsVulnerableCve and IsInternetFacing == true, "3 - URGENT PATCH: Vulnerable internet-facing host",`);
+      lines.push(`    IsVulnerableCve and ExposureLevel =~ "High", "4 - ELEVATED: Vulnerable high-exposure host",`);
+      lines.push(`    IsVulnerableCve, "5 - PATCH: Vulnerable internal host",`);
+      lines.push(`    "6 - AUDIT: Target software installed (verify version)"`);
+      lines.push(`)`);
+      lines.push(`| extend PatchWave = case(`);
+      lines.push(`    IocHits > 0 or AlertHits > 0, "IR / Isolate",`);
+      lines.push(`    IsInternetFacing == true, "Wave 1",`);
+      lines.push(`    ExposureLevel =~ "High", "Wave 2",`);
+      lines.push(`    IsVulnerableCve, "Wave 3",`);
+      lines.push(`    "Wave 4"`);
+      lines.push(`)`);
+      lines.push(`| project TriagePriority, PatchWave, DeviceName, DeviceId, OSPlatform, IsInternetFacing, PublicIP, ExposureLevel, IocHits, KeywordHits, AlertHits, IsVulnerableCve, MatchedIndicators, LastActivity, Evidence`);
+      lines.push(`| order by TriagePriority asc, IocHits desc, LastActivity desc`);
+    } else {
+      lines.push(`| extend TriagePriority = case(`);
+      lines.push(`    IocHits > 0, "1 - CRITICAL: Confirmed Known IOC hit — Isolate & Investigate",`);
+      lines.push(`    AlertHits > 0, "2 - HIGH: Related Defender alert triggered",`);
+      lines.push(`    "3 - MEDIUM: Exploit path or keyword observed"`);
+      lines.push(`)`);
+      lines.push(`| project TriagePriority, DeviceName, DeviceId, OSPlatform, IsInternetFacing, PublicIP, ExposureLevel, IocHits, KeywordHits, AlertHits, MatchedIndicators, LastActivity, Evidence`);
+      lines.push(`| order by TriagePriority asc, IocHits desc, LastActivity desc`);
+    }
 
     return lines.join("\n");
   };
@@ -371,13 +479,15 @@
   const renderOutput = () => {
     const kql = buildKql();
     lastKql = kql;
+    const modeSuffix = state.mode === "device" ? "Affected-Devices" : (state.mode === "ioc" ? "IOC-Hunt" : "IOC-and-Devices");
+    const modeLabel = state.mode === "device" ? "Affected Devices" : (state.mode === "ioc" ? "IOC Hunt" : "IOC + Devices");
     lastFilename = state.cves.length > 1
-      ? `Bulk-${state.cves.length}-CVEs-IOC-Hunt.kql`
-      : (state.cves[0] ? `${state.cves[0]}-IOC-Hunt.kql` : "CVE-IOC-Hunt.kql");
+      ? `Bulk-${state.cves.length}-CVEs-${modeSuffix}.kql`
+      : (state.cves[0] ? `${state.cves[0]}-${modeSuffix}.kql` : `CVE-${modeSuffix}.kql`);
     codeEl.innerHTML = highlightKql(kql);
     $("kb-filename").textContent = lastFilename;
     $("kb-stat-lines").textContent = `${kql.split("\n").length} lines`;
-    $("kb-stat-platform").textContent = `${state.platform === "sentinel" ? "Sentinel" : "Defender XDR"} · ${state.lookback}`;
+    $("kb-stat-platform").textContent = `${state.platform === "sentinel" ? "Sentinel" : "Defender XDR"} · ${modeLabel} · ${state.lookback}`;
     syncShareUrl();
     renderIntelCard();
   };
@@ -495,18 +605,36 @@
 
     const swGuess = [...pkgs];
     const swPatterns = [
-      ["cisco", /(cisco|secure firewall|asa|ftd|anyconnect)/i],
-      ["fortinet", /(fortinet|fortiweb|fortigate|fortios|forticlient)/i],
+      ["cisco", /(cisco|secure firewall|asa|ftd|anyconnect|ios xe|webex)/i],
+      ["fortinet", /(fortinet|fortiweb|fortigate|fortios|forticlient|fortianalyzer|fortimanager)/i],
+      ["palo alto", /(palo alto|pan-os|globalprotect|cortex xdr)/i],
+      ["zscaler", /(zscaler|client connector)/i],
+      ["netskope", /netskope/i],
+      ["ubiquiti", /(ubiquiti|unifi|edgeos)/i],
+      ["veeam", /veeam/i],
+      ["hyper-v", /hyper-v/i],
+      ["vmware", /(vmware|esxi|vcenter|vmtools|broadcom)/i],
+      ["ivanti", /(ivanti|connect secure|pulse secure|epmm)/i],
+      ["citrix", /(citrix|netscaler)/i],
+      ["f5", /(f5|big-ip)/i],
+      ["juniper", /(juniper|junos)/i],
+      ["sonicwall", /sonicwall/i],
       ["apache", /(apache|tomcat|httpd|activemq)/i],
+      ["nginx", /nginx/i],
+      ["php", /\bphp\b/i],
       ["iis", /(\biis\b|internet information services|http\.sys)/i],
       ["exchange", /exchange server/i],
-      ["vmware", /(vmware|esxi|vcenter|vmtools)/i],
-      ["ivanti", /(ivanti|connect secure|pulse secure)/i],
-      ["citrix", /(citrix|netscaler)/i],
+      ["sharepoint", /sharepoint/i],
       ["screenconnect", /(screenconnect|connectwise)/i],
       ["openssl", /openssl/i],
       ["7-zip", /(7-zip|7zip)/i],
-      ["log4j", /log4j/i]
+      ["log4j", /log4j/i],
+      ["gitlab", /gitlab/i],
+      ["jenkins", /jenkins/i],
+      ["atlassian", /(atlassian|confluence|jira|bitbucket)/i],
+      ["moveit", /(moveit|goanywhere|cleo)/i],
+      ["postgresql", /(postgresql|postgres|mysql|mariadb|mongodb|redis)/i],
+      ["nodejs", /(node\.js|nodejs|python|\.net)/i]
     ];
     swPatterns.forEach(([name, re]) => { if (re.test(summary)) swGuess.push(name); });
 
@@ -617,7 +745,7 @@
       renderOutput();
     } finally {
       if (reqId === activeRequestId) {
-        btn.textContent = "⚡ Generate IOC Query";
+        btn.textContent = "⚡ Generate KQL";
       }
     }
   };
@@ -656,6 +784,15 @@
 
   document.querySelectorAll("[data-quick-cve]").forEach((btn) => {
     btn.addEventListener("click", () => generateForInput(btn.dataset.quickCve));
+  });
+
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.mode = btn.dataset.mode || "both";
+      renderOutput();
+    });
   });
 
   document.querySelectorAll("[data-platform]").forEach((btn) => {
@@ -729,8 +866,15 @@
     renderOutput();
   });
 
-  // Restore shareable URL parameters (?cve= / ?cves= / ?platform= / ?lookback=)
+  // Restore shareable URL parameters (?cve= / ?cves= / ?mode= / ?platform= / ?lookback=)
   const params = new URLSearchParams(window.location.search);
+  const paramMode = (params.get("mode") || "").toLowerCase();
+  if (["both", "ioc", "device"].includes(paramMode)) {
+    state.mode = paramMode;
+    document.querySelectorAll("[data-mode]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === paramMode);
+    });
+  }
   const paramPlatform = (params.get("platform") || "").toLowerCase();
   if (paramPlatform === "sentinel" || paramPlatform === "xdr") {
     state.platform = paramPlatform;
