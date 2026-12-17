@@ -155,6 +155,7 @@
           byCve.set(item.cveID, {
             ...prev,
             inKev: prev.inKev || item.inKev,
+            isNcscNz: prev.isNcscNz || item.isNcscNz,
             score: prev.score || item.score,
             epss: prev.epss !== "" && prev.epss != null ? prev.epss : item.epss,
             epssPct: prev.epssPct || item.epssPct,
@@ -223,6 +224,9 @@
 
         const buildFlashBadges = (it) => {
           const parts = [];
+          if (it.isNcscNz) {
+            parts.push('<span class="badge badge-cyan">✦ NCSC NZ</span>');
+          }
           if (it.score) {
             const cls = parseFloat(it.score) >= 9.8 ? "cvss-pill cvss-max" : "cvss-pill cvss-high";
             parts.push(`<span class="${cls}">${escapeHtml(it.score)}</span>`);
@@ -403,7 +407,11 @@
         const mode = btn.dataset.kevMode;
         kevHomeItems.forEach((item) => {
           const isFresh = item.dataset.fresh === "true";
-          item.classList.toggle("is-hidden", mode === "fresh" && !isFresh);
+          const isNcsc = item.dataset.ncsc === "true";
+          const hide =
+            (mode === "fresh" && !isFresh) ||
+            (mode === "ncsc" && !isNcsc);
+          item.classList.toggle("is-hidden", hide);
         });
       });
     });
@@ -742,6 +750,7 @@
         const matchPill =
           activeKevFilter === "all" ||
           (activeKevFilter === "fresh" && row.dataset.fresh === "true") ||
+          (activeKevFilter === "ncsc" && row.dataset.ncsc === "true") ||
           (activeKevFilter === "highepss" && parseFloat(row.dataset.epss || "0") >= 0.1) ||
           (activeKevFilter === "ransomware" && row.dataset.ransomware === "true");
         row.style.display = matchText && matchPill ? "" : "none";

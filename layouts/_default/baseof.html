@@ -36,6 +36,9 @@
       </nav>
 
       <div class="header-actions">
+        <a class="builder-nav-cta{{ if eq .RelPermalink "/hunting/builder/" }} active{{ end }}" href="{{ "/hunting/builder/" | relURL }}" title="Interactive Defender XDR &amp; Sentinel KQL Query Builder">
+          <span>⚡ KQL Builder</span>
+        </a>
         <button id="search-open" class="search-trigger" type="button" title="Search (Press / or Ctrl+K)">
           <span>Search</span>
           <kbd>/</kbd>
@@ -58,7 +61,8 @@
           {{ $isActive := or ($current.IsMenuCurrent "main" .) ($current.HasMenuCurrent "main" .) (and (eq .URL "/") $current.IsHome) (and (ne .URL "/") (hasPrefix $current.RelPermalink .URL)) }}
           <a class="mobile-nav-link{{ if $isActive }} active{{ end }}" href="{{ .URL | relURL }}">{{ .Name }}</a>
         {{ end }}
-        <a class="mobile-nav-link" href="{{ "/kev/" | relURL }}">CISA KEV Tracker</a>
+        <a class="mobile-nav-link" href="{{ "/hunting/builder/" | relURL }}">⚡ KQL Query Builder</a>
+        <a class="mobile-nav-link" href="{{ "/kev/" | relURL }}">CISA KEV &amp; NCSC NZ</a>
         <a class="mobile-nav-link" href="{{ "/hunting/templates/" | relURL }}">Hunting Templates</a>
       </div>
     </nav>

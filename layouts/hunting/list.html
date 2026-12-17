@@ -1,6 +1,6 @@
 {{ define "main" }}
 {{ $isTemplatesPage := eq .RelPermalink "/hunting/templates/" }}
-{{ $allPages := .RegularPagesRecursive.ByDate.Reverse }}
+{{ $allPages := where .RegularPagesRecursive.ByDate.Reverse "Layout" "ne" "builder" }}
 {{ $templatePages := where $allPages "Params.queryType" "template" }}
 {{ $huntPages := where $allPages "Params.queryType" "ne" "template" }}
 
@@ -31,13 +31,13 @@
   </div>
   {{ if not $isTemplatesPage }}
   <div class="template-banner-actions">
+    <a class="btn-solid" href="{{ "/hunting/builder/" | relURL }}">⚡ Launch KQL Builder</a>
     <a class="btn-outline" href="{{ "/hunting/templates/" | relURL }}">All {{ len $templatePages }} Templates →</a>
-    <a class="btn-solid" href="{{ "/hunting/templates/master-software-cve-exposure-template/" | relURL }}">Master Blueprint</a>
   </div>
   {{ else }}
   <div class="template-banner-actions">
-    <a class="btn-solid" href="{{ "/hunting/templates/master-software-cve-exposure-template/" | relURL }}">Master Blueprint</a>
-    <a class="btn-outline" href="{{ "/hunting/templates/openssl-exposure-and-activity-report/" | relURL }}">OpenSSL Reference</a>
+    <a class="btn-solid" href="{{ "/hunting/builder/" | relURL }}">⚡ Launch KQL Builder</a>
+    <a class="btn-outline" href="{{ "/hunting/templates/master-software-cve-exposure-template/" | relURL }}">Master Blueprint</a>
   </div>
   {{ end }}
 </div>

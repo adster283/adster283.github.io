@@ -1,10 +1,11 @@
 {{ define "main" }}
 {{ $kev := .Site.Data.kev }}
+{{ $ncsc := .Site.Data.ncsc_nz }}
 {{ $crit := .Site.Data.critical_cves }}
 {{ $news := .Site.Data.secnews }}
 {{ $breaches := .Site.Data.breaches }}
 {{ $guideSections := (site.GetPage "/guides").Sections }}
-{{ $huntingPages := (where site.RegularPages "Section" "hunting").ByDate.Reverse }}
+{{ $huntingPages := where (where site.RegularPages "Section" "hunting").ByDate.Reverse "Layout" "ne" "builder" }}
 {{ $templatePages := where $huntingPages "Params.queryType" "template" }}
 {{ $standardHunts := where $huntingPages "Params.queryType" "ne" "template" }}
 {{ $projectPages := (where site.RegularPages "Section" "projects").ByDate.Reverse }}
@@ -14,10 +15,30 @@
 {{ if and $kev $kev.vulnerabilities }}
   {{ $freshKevs = where $kev.vulnerabilities "isFresh48h" true }}
 {{ end }}
+{{ $ncscAlerts := slice }}
+{{ $freshNcsc := slice }}
+{{ if and $ncsc $ncsc.alerts }}
+  {{ $ncscAlerts = $ncsc.alerts }}
+  {{ $freshNcsc = where $ncscAlerts "isFresh48h" true }}
+{{ end }}
 
-<!-- Breaking / Flash Alert Notification Banner (cycles non-browser KEVs & CVSS 9.5+ released in last 8h) -->
+<!-- Breaking / Flash Alert Notification Banner (cycles non-browser KEVs, NCSC NZ & CVSS 9.5+ released in last 8h) -->
 {{ $browserRe := `(?i)(google chrome|chromium|microsoft edge|mozilla firefox|apple safari|opera browser|brave browser|vivaldi|webkit|blink in google|v8 in google|dawn in google)` }}
 {{ $tickerItems := slice }}
+{{ range first 6 $ncscAlerts }}
+  {{ $tickerItems = $tickerItems | append (dict
+    "kind" "NCSC NZ"
+    "cveID" (.cveID | default .id)
+    "score" ""
+    "epss" ""
+    "epssPct" ""
+    "inKev" false
+    "isNcscNz" true
+    "summary" (printf "%s — %s" .title .summary | truncate 135)
+    "publishedAt" .publishedAt
+    "url" .url
+  ) }}
+{{ end }}
 {{ if and $crit $crit.cves }}
   {{ range first 25 $crit.cves }}
     {{ if not (findRE $browserRe .summary) }}
@@ -28,6 +49,7 @@
         "epss" (.epss | default "")
         "epssPct" (.epssPct | default "")
         "inKev" .inKev
+        "isNcscNz" false
         "summary" (.summary | truncate 135)
         "publishedAt" .publishedAt
         "url" .url
@@ -49,6 +71,7 @@
         "epss" (.epss | default "")
         "epssPct" (.epssPct | default "")
         "inKev" true
+        "isNcscNz" false
         "summary" (printf "%s %s — %s" .vendorProject .product .vulnerabilityName | truncate 135)
         "publishedAt" $ts
         "url" (printf "https://nvd.nist.gov/vuln/detail/%s" .cveID)
@@ -101,37 +124,64 @@
 
 <!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->
 <section class="radar-grid" aria-label="High-Impact Vulnerability Radar">
-  <!-- Left: Fresh CISA KEVs (Last 1–2 Days) -->
+  <!-- Left: Fresh CISA KEVs & NCSC NZ Advisories -->
   <div class="radar-col">
     <div class="section-head">
       <h1 class="section-title">
-        <span class="hash">#</span> Fresh CISA KEVs
-        <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ len $freshKevs }} IN LAST 48H{{ else }}LATEST DROPS{{ end }}</span>
+        <span class="hash">#</span> Fresh KEVs &amp; NCSC NZ
+        <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ add (len $freshKevs) (len $freshNcsc) }} IN 48H{{ else }}LATEST DROPS{{ end }}</span>
       </h1>
       <div class="section-controls">
-        {{ if gt (len $freshKevs) 0 }}
-        <div class="mini-tabs" role="group" aria-label="KEV time range">
-          <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ len $freshKevs }})</button>
-          <button type="button" class="mini-tab" data-kev-mode="recent">Latest 20</button>
+        <div class="mini-tabs" role="group" aria-label="KEV and NCSC NZ filter">
+          {{ if gt (len $freshKevs) 0 }}
+          <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ add (len $freshKevs) (len $freshNcsc) }})</button>
+          {{ end }}
+          {{ if gt (len $ncscAlerts) 0 }}
+          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc">NCSC NZ ({{ len $ncscAlerts }})</button>
+          {{ end }}
+          <button type="button" class="mini-tab" data-kev-mode="recent">All Latest</button>
         </div>
-        {{ end }}
-        <a class="section-more" href="{{ "/kev/" | relURL }}">All {{ with $kev.vulnerabilities }}{{ len . }}{{ end }} →</a>
+        <a class="section-more" href="{{ "/kev/" | relURL }}">All →</a>
       </div>
     </div>
 
     <div class="radar-panel" id="home-kev-panel">
-      {{ if and $kev $kev.vulnerabilities (gt (len $kev.vulnerabilities) 0) }}
+      {{ if or (and $kev $kev.vulnerabilities (gt (len $kev.vulnerabilities) 0)) (gt (len $ncscAlerts) 0) }}
         {{ if eq (len $freshKevs) 0 }}
         <div class="panel-notice">
-          No new CISA KEV entries added in the last 48 hours (since {{ $kev.cutoff48h }}). Showing the most recent catalog additions:
+          No new CISA KEV entries added in the last 48 hours (since {{ $kev.cutoff48h }}). Showing latest drops &amp; NCSC NZ advisories:
         </div>
         {{ end }}
         <div class="radar-list">
           {{ $showFreshOnly := gt (len $freshKevs) 0 }}
+          <!-- NCSC NZ Alerts -->
+          {{ range $a := $ncscAlerts }}
+          {{ $hiddenNcsc := and $showFreshOnly (not $a.isFresh48h) }}
+          {{ $nzHunt := partial "match-hunt-query.html" (printf "%s %s %s" $a.vendorProject $a.product $a.title) }}
+          <div class="radar-item kev-home-item kev-item-ncsc{{ if $hiddenNcsc }} is-hidden{{ end }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true">
+            <div class="radar-item-top">
+              <div class="radar-item-ids">
+                <span class="badge badge-cyan">✦ NCSC NZ</span>
+                {{ if $a.cveID }}
+                  <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID }}</a>
+                  <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
+                {{ end }}
+                {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+                {{ if $nzHunt.matched }}<a class="badge badge-accent hunt-jump-pill" href="{{ $nzHunt.url | relURL }}" title="Open ready-to-run Defender XDR KQL query">⚡ {{ $nzHunt.label }} →</a>{{ end }}
+              </div>
+              <span class="radar-date">Issued {{ $a.date }}</span>
+            </div>
+            <div class="radar-item-vendor">
+              <a href="{{ $a.url }}" target="_blank" rel="noopener" style="color:var(--text);"><strong>{{ $a.title }}</strong></a>
+            </div>
+            <div class="radar-item-desc">{{ $a.summary }}</div>
+          </div>
+          {{ end }}
+          <!-- CISA KEVs -->
           {{ range $idx, $v := first 20 $kev.vulnerabilities }}
           {{ $hiddenInitially := and $showFreshOnly (not $v.isFresh48h) }}
           {{ $huntMatch := partial "match-hunt-query.html" (printf "%s %s %s" $v.vendorProject $v.product $v.vulnerabilityName) }}
-          <div class="radar-item kev-home-item{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">
+          <div class="radar-item kev-home-item{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="false">
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
@@ -326,6 +376,7 @@
         <span class="badge badge-cyan">{{ len $templatePages }} TEMPLATES</span>
       </h2>
       <div class="section-controls">
+        <a class="badge badge-accent hunt-jump-pill" href="{{ "/hunting/builder/" | relURL }}">⚡ KQL Builder →</a>
         <a class="section-more" href="{{ "/hunting/templates/" | relURL }}">Templates →</a>
         <a class="section-more" href="{{ "/hunting/" | relURL }}">All KQL →</a>
       </div>
