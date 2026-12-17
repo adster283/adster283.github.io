@@ -3785,3 +3785,23 @@ mark.rx-hit {
 .ea-raw-summary:hover {
   color: var(--accent);
 }
+
+
+/* 1-Click Teams/Slack Vulnerability Brief Button */
+button.brief-copy-pill {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  border: 1px solid var(--border-bright);
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+button.brief-copy-pill:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+button.brief-copy-pill.is-copied {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}

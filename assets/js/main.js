@@ -1142,6 +1142,91 @@
     if (trigger) {
       e.preventDefault();
       openHuntPicker(trigger);
+      return;
+    }
+
+    // 13. 1-Click Teams/Slack Vulnerability Brief Copy
+    const briefBtn = e.target.closest("[data-brief-trigger]");
+    if (briefBtn) {
+      e.preventDefault();
+      const d = briefBtn.dataset;
+      const kind = d.briefKind || "cvss";
+      const cve = (d.briefCve || "").trim();
+      const cvss = (d.briefCvss || "").trim();
+      const affected = (d.briefAffected || "").trim();
+      const title = (d.briefTitle || "").trim();
+      const summary = (d.briefSummary || "").trim().replace(/\s+/g, " ");
+      const url = (d.briefUrl || (cve ? `https://nvd.nist.gov/vuln/detail/${cve}` : "")).trim();
+      const inKev = d.briefKev === "true";
+      const isRansomware = d.briefRansomware === "true";
+      const due = (d.briefDue || "").trim();
+      const issued = (d.briefDate || "").trim();
+      const infra = (d.briefInfra || "").trim();
+
+      // Pull live-hydrated EPSS if available
+      let epssText = (d.briefEpss || "").trim();
+      if (cve && epssRegistry[cve] && epssRegistry[cve].epss !== null && !Number.isNaN(epssRegistry[cve].epss)) {
+        epssText = formatEpssPct(epssRegistry[cve].epss);
+      }
+
+      const infraTag = infra ? ` [${infra}]` : "";
+      let headline = `🔥 New Critical Vulnerability${cvss ? ` (CVSS ${cvss})` : ""}${infraTag}`;
+      if (kind === "ncsc") {
+        headline = `🇳🇿 New NCSC NZ Security Advisory${infraTag}`;
+      } else if (kind === "kev" || inKev) {
+        headline = `🚨 Actively Exploited Vulnerability (CISA KEV${cvss ? ` · CVSS ${cvss}` : ""})${infraTag}`;
+      }
+
+      const statusParts = [];
+      if (kind === "ncsc") {
+        statusParts.push(`NCSC NZ has issued a public security advisory${issued ? ` (issued ${issued})` : ""}`);
+      }
+      if (inKev) {
+        statusParts.push(`Actively exploited in the wild — listed on CISA KEV${due ? ` (remediation due ${due})` : ""}`);
+      } else if (kind === "cvss") {
+        statusParts.push("Not currently listed on CISA KEV");
+      }
+      if (isRansomware) {
+        statusParts.push("Known ransomware campaign use");
+      }
+
+      const metrics = [];
+      if (cvss) metrics.push(`CVSS ${cvss}`);
+      if (epssText) metrics.push(`EPSS ${epssText} (30-day exploit probability)`);
+
+      const lines = [headline];
+      if (cve && url) {
+        lines.push(`${cve} — ${url}`);
+      } else if (url) {
+        lines.push(url);
+      }
+      lines.push("");
+      if (affected && affected !== "NCSC NZ / New Zealand Advisory") {
+        lines.push(`Affected: ${affected}`);
+      }
+      if (title && (!summary || !summary.toLowerCase().includes(title.toLowerCase().slice(0, 30)))) {
+        lines.push(`Issue: ${title}`);
+      }
+      if (summary) {
+        lines.push(`Summary: ${summary.length > 260 ? `${summary.slice(0, 257)}...` : summary}`);
+      }
+      lines.push("");
+      if (metrics.length > 0) lines.push(`• Scores: ${metrics.join(" | ")}`);
+      if (statusParts.length > 0) lines.push(`• Status: ${statusParts.join(" · ")}`);
+      if (cve) {
+        lines.push(`• Hunt KQL: ${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(cve)}`);
+      }
+
+      const text = lines.join("\n");
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = briefBtn.textContent;
+        briefBtn.textContent = "✓ Copied!";
+        briefBtn.classList.add("is-copied");
+        setTimeout(() => {
+          briefBtn.textContent = orig;
+          briefBtn.classList.remove("is-copied");
+        }, 1600);
+      }).catch(() => {});
     }
   });
 

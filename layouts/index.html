@@ -184,6 +184,7 @@
                 {{ else if $nzHunt.matched }}
                   <a class="badge badge-accent hunt-jump-pill" href="{{ $nzHunt.url | relURL }}" title="Open ready-to-run Defender XDR KQL query">⚡ {{ $nzHunt.label }} →</a>
                 {{ end }}
+                <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="ncsc" data-brief-cve="{{ $a.cveID }}" data-brief-title="{{ $a.title }}" data-brief-affected="{{ $a.vendorProject }} / {{ $a.product }}" data-brief-summary="{{ $a.summary }}" data-brief-url="{{ $a.url }}" data-brief-date="{{ $a.date }}" data-brief-infra="{{ $nzInfra.label }}" title="Copy short Teams/Slack summary for your team">📋 Brief</button>
               </div>
               <span class="radar-date">Issued {{ $a.date }}</span>
             </div>
@@ -208,6 +209,7 @@
                 {{ if $v.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
                 {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
                 <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $v.cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $huntMatch.matched }} · {{ $huntMatch.label }}{{ end }}</button>
+                <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="kev" data-brief-cve="{{ $v.cveID }}" data-brief-affected="{{ $v.vendorProject }} / {{ $v.product }}" data-brief-title="{{ $v.vulnerabilityName }}" data-brief-summary="{{ $v.shortDescription }}" data-brief-url="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" data-brief-epss="{{ $v.epssPct }}" data-brief-kev="true" data-brief-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}" data-brief-due="{{ $v.dueDate }}" data-brief-infra="{{ $kevInfra.label }}" title="Copy short Teams/Slack summary for your team">📋 Brief</button>
               </div>
               <span class="radar-date" title="Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}">Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}</span>
             </div>
@@ -265,6 +267,7 @@
                 <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
                 {{ if .inKev }}<span class="badge badge-danger">IN KEV</span>{{ end }}
                 <button type="button" class="badge {{ if $cveHunt.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $cveHunt.url | relURL }}" data-hunt-template-label="{{ $cveHunt.label }}" data-hunt-title="{{ .summary | truncate 110 }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $cveHunt.matched }} · {{ $cveHunt.label }}{{ end }}</button>
+                <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="cvss" data-brief-cve="{{ .cveID }}" data-brief-cvss="{{ printf "%.1f" .cvssScore }}" data-brief-summary="{{ .summary }}" data-brief-url="{{ .url }}" data-brief-epss="{{ .epssPct }}" data-brief-kev="{{ if .inKev }}true{{ else }}false{{ end }}" data-brief-infra="{{ $cveInfra.label }}" title="Copy short Teams/Slack summary for your team">📋 Brief</button>
                 {{ with .cwes }}{{ with index . 0 }}<span class="badge badge-muted">{{ . }}</span>{{ end }}{{ end }}
               </div>
               <span class="radar-date">{{ .date }}</span>
