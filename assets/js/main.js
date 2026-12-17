@@ -1056,6 +1056,57 @@
     hpStatus.classList.toggle("is-error", isError);
   };
 
+  const enhanceTemplateKqlWithCve = (rawKql, cve) => {
+    const cleanCve = String(cve || "").trim().toUpperCase();
+    if (!/^CVE-\d{4}-\d{4,7}$/.test(cleanCve)) return rawKql;
+    if (!/\bDeviceId\b/.test(rawKql)) return rawKql;
+
+    let kql = rawKql.trim().replace(/CVE-\d{4}-X{4,6}/gi, cleanCve);
+
+    // Insert FocusCve right after leading // comment header
+    const lines = kql.split("\n");
+    let insertIdx = 0;
+    while (insertIdx < lines.length && (/^\s*\/\//.test(lines[insertIdx]) || lines[insertIdx].trim() === "")) {
+      insertIdx++;
+    }
+    const banner = [
+      `// =========================================================================`,
+      `// CVE-CONFIRMED MODE: Cross-checking Defender TVM for ${cleanCve}`,
+      `// Adds CveConfirmed & CveConfirmedDetail columns and sorts confirmed hosts first.`,
+      `// =========================================================================`,
+      `let FocusCve = "${cleanCve}";`
+    ];
+    lines.splice(insertIdx, 0, ...banner);
+    kql = lines.join("\n");
+
+    // Replace trailing "| order by ..." with fullouter TVM confirmation join + reorder
+    const orderRe = /\n\|\s*order\s+by[^\n]*\s*$/i;
+    if (orderRe.test(kql)) {
+      kql = kql.replace(orderRe, "");
+    }
+
+    const tvmSuffix = [
+      `| join kind=fullouter (`,
+      `    DeviceTvmSoftwareVulnerabilities`,
+      `    | where CveId =~ FocusCve`,
+      `    | summarize`,
+      `        TvmDeviceName = take_any(DeviceName),`,
+      `        CveConfirmedCount = count(),`,
+      `        CveConfirmedDetail = make_set(strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, " | ", VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate, ")"), 5)`,
+      `      by DeviceId`,
+      `) on DeviceId`,
+      `| extend DeviceId = coalesce(DeviceId, DeviceId1),`,
+      `         DeviceName = coalesce(DeviceName, TvmDeviceName, DeviceId),`,
+      `         CveConfirmed = iff(coalesce(CveConfirmedCount, 0) > 0, strcat("YES - ", FocusCve, " Confirmed (TVM)"), "No - Software Present (Verify Version)"),`,
+      `         TriagePriority = coalesce(TriagePriority, strcat("0 - CONFIRMED ", FocusCve, " (TVM Only)"))`,
+      `| project-away DeviceId1, TvmDeviceName, CveConfirmedCount`,
+      `| project-reorder CveConfirmed, CveConfirmedDetail, TriagePriority, PatchWave, DeviceName`,
+      `| order by CveConfirmed desc, TriagePriority asc, PatchWave asc`
+    ].join("\n");
+
+    return `${kql}\n${tvmSuffix}`;
+  };
+
   const fetchTemplateKql = async (url, cve) => {
     let raw = templateKqlCache.get(url);
     if (!raw) {
@@ -1068,10 +1119,7 @@
       raw = codeEl.textContent || "";
       templateKqlCache.set(url, raw);
     }
-    if (cve) {
-      return raw.replace(/CVE-\d{4}-X{4,6}/gi, cve);
-    }
-    return raw;
+    return cve ? enhanceTemplateKqlWithCve(raw, cve) : raw;
   };
 
   const buildQuickPostExploitKql = async (cve) => {
@@ -1127,7 +1175,7 @@
     if (hpTitle) hpTitle.textContent = cve || "CVE Hunt";
     if (hpSubtitle) hpSubtitle.textContent = title;
     if (hpTplBadge) hpTplBadge.textContent = tplLabel;
-    if (hpOpenSoft) hpOpenSoft.href = tplUrl;
+    if (hpOpenSoft) hpOpenSoft.href = cve ? `${tplUrl}?cve=${encodeURIComponent(cve)}` : tplUrl;
     if (hpOpenIoc) hpOpenIoc.href = `/hunting/builder/?cve=${encodeURIComponent(cve)}`;
     setHpStatus("");
     hpModal.classList.add("open");
@@ -1219,7 +1267,10 @@
       const tplUrl = (d.briefTplUrl || "").trim();
       const tplLabel = (d.briefTplLabel || "Related Software KQL").trim();
       if (tplUrl) {
-        lines.push(`• Hunt Related Software (${tplLabel}): ${window.location.origin}${tplUrl}`);
+        const fullTplUrl = cve
+          ? `${window.location.origin}${tplUrl}?cve=${encodeURIComponent(cve)}`
+          : `${window.location.origin}${tplUrl}`;
+        lines.push(`• Hunt Related Software (${tplLabel} + CVE Confirmed): ${fullTplUrl}`);
       }
 
       const text = lines.join("\n");
@@ -1250,8 +1301,8 @@
       try {
         const kql = await fetchTemplateKql(hpCurrent.tplUrl, hpCurrent.cve);
         await navigator.clipboard.writeText(kql);
-        hpCopySoft.textContent = "✓ Copied Software KQL!";
-        setHpStatus(`Copied ${hpCurrent.tplLabel} exposure & running-software KQL (${kql.split("\n").length} lines).`);
+        hpCopySoft.textContent = "✓ Copied Software + CVE KQL!";
+        setHpStatus(`Copied ${hpCurrent.tplLabel} enhanced with CveConfirmed TVM column for ${hpCurrent.cve} (${kql.split("\n").length} lines).`);
         setTimeout(() => { hpCopySoft.textContent = orig; }, 1800);
       } catch (_) {
         hpCopySoft.textContent = orig;
@@ -1280,6 +1331,52 @@
         setHpStatus("Clipboard copy blocked — click Open Live IOC Builder instead.", true);
       }
     });
+  }
+
+  // 14. Auto-enhance Software Exposure Template pages when opened with ?cve=CVE-YYYY-NNNN
+  if (window.location.pathname.startsWith("/hunting/templates/")) {
+    const urlCve = (new URLSearchParams(window.location.search).get("cve") || "").trim().toUpperCase();
+    if (/^CVE-\d{4}-\d{4,7}$/.test(urlCve)) {
+      const firstWrap = document.querySelector(".code-block-wrap");
+      const firstCode = firstWrap && firstWrap.querySelector("pre code, pre");
+      if (firstWrap && firstCode) {
+        const originalHtml = firstCode.innerHTML;
+        const originalText = firstCode.textContent || "";
+        const enhancedText = enhanceTemplateKqlWithCve(originalText, urlCve);
+        if (enhancedText !== originalText) {
+          let isEnhanced = true;
+          firstCode.textContent = enhancedText;
+
+          const banner = document.createElement("div");
+          banner.className = "privacy-banner privacy-local cve-enhance-banner";
+          banner.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:0.85rem;";
+          banner.innerHTML = `
+            <div><strong>✓ CVE-Confirmed Mode (${escapeHtml(urlCve)}):</strong> Added <code>CveConfirmed</code> &amp; <code>CveConfirmedDetail</code> columns via Defender TVM (<code>DeviceTvmSoftwareVulnerabilities</code>).</div>
+            <div style="display:flex; gap:0.4rem;">
+              <button type="button" id="cve-enhance-toggle" class="mini-tab active">Switch to Generic Software Query</button>
+              <a class="mini-tab" href="/hunting/builder/?cve=${encodeURIComponent(urlCve)}">⚡ Post-Exploitation IOC Hunt →</a>
+            </div>
+          `;
+          firstWrap.parentNode.insertBefore(banner, firstWrap);
+
+          const toggleBtn = document.getElementById("cve-enhance-toggle");
+          if (toggleBtn) {
+            toggleBtn.addEventListener("click", () => {
+              isEnhanced = !isEnhanced;
+              if (isEnhanced) {
+                firstCode.textContent = enhancedText;
+                toggleBtn.textContent = "Switch to Generic Software Query";
+                toggleBtn.classList.add("active");
+              } else {
+                firstCode.innerHTML = originalHtml;
+                toggleBtn.textContent = `Re-enable ${urlCve} Confirmation`;
+                toggleBtn.classList.remove("active");
+              }
+            });
+          }
+        }
+      }
+    }
   }
 
   document.addEventListener("keydown", (e) => {

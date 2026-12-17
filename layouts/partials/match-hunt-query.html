@@ -43,6 +43,10 @@
   {{- $url = "/hunting/templates/microsoft-iis-exchange-sharepoint-exposure-report/" -}}
   {{- $label = "IIS/Exchange KQL" -}}
   {{- $matched = true -}}
+{{- else if findRE `(\bphp\b|php-cgi|php-fpm|xampp|wampserver|wordpress|drupal|laravel)` $text -}}
+  {{- $url = "/hunting/templates/php-web-runtime-exposure-report/" -}}
+  {{- $label = "PHP KQL" -}}
+  {{- $matched = true -}}
 {{- else if findRE `(apache|tomcat|httpd|activemq|ofbiz)` $text -}}
   {{- $url = "/hunting/templates/apache-httpd-tomcat-exposure-report/" -}}
   {{- $label = "Apache KQL" -}}
