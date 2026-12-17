@@ -275,6 +275,14 @@
               </div>
               <span class="radar-date">Issued {{ $a.date }}</span>
             </div>
+            {{ if $nzProd.vendor }}
+            <div class="vp-pills">
+              <button type="button" class="vp-vendor-pill{{ if ne $nzTier "" }} vp-tier-{{ $nzTier }}{{ end }}" data-vendor-pick="{{ $nzProd.vendorKey }}" title="Filter dashboard to {{ $nzProd.vendor }}">{{ $nzProd.vendor }}</button>
+              {{ if and $nzProd.product (ne (lower $nzProd.product) (lower $nzProd.vendor)) }}
+                <span class="vp-product-pill" title="{{ $nzProd.product }}">{{ $nzProd.product | truncate 42 }}</span>
+              {{ end }}
+            </div>
+            {{ end }}
             <div class="radar-item-vendor">
               <a href="{{ $a.url }}" target="_blank" rel="noopener" style="color:var(--text);"><strong>{{ $a.title }}</strong></a>
             </div>
@@ -302,8 +310,11 @@
               </div>
               <span class="radar-date" title="Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}">Added {{ $v.dateAdded }} · Due {{ $v.dueDate }}</span>
             </div>
-            <div class="radar-item-vendor">
-              <strong>{{ $v.vendorProject }}</strong> <span class="metric-dim">/</span> {{ $v.product }}
+            <div class="vp-pills">
+              <button type="button" class="vp-vendor-pill{{ if ne $kevTier "" }} vp-tier-{{ $kevTier }}{{ end }}" data-vendor-pick="{{ $kevProd.vendorKey }}" title="Filter dashboard to {{ $v.vendorProject }}">{{ $v.vendorProject }}</button>
+              {{ if and $v.product (ne (lower $v.product) (lower $v.vendorProject)) }}
+                <span class="vp-product-pill" title="{{ $v.product }}">{{ $v.product | truncate 44 }}</span>
+              {{ end }}
             </div>
             <div class="radar-item-desc">{{ $v.shortDescription }}</div>
           </div>
@@ -369,8 +380,11 @@
               <span class="radar-date" title="{{ .publishedAt | default .date }}">{{ .date }}</span>
             </div>
             {{ if $cveProd.vendor }}
-            <div class="radar-item-vendor">
-              <strong>{{ $cveProd.vendor }}</strong>{{ if $cveProd.product }} <span class="metric-dim">/</span> {{ $cveProd.product }}{{ end }}
+            <div class="vp-pills">
+              <button type="button" class="vp-vendor-pill{{ if ne $cveTier "" }} vp-tier-{{ $cveTier }}{{ end }}" data-vendor-pick="{{ $cveProd.vendorKey }}" title="Filter dashboard to {{ $cveProd.vendor }}">{{ $cveProd.vendor }}</button>
+              {{ if and $cveProd.product (ne (lower $cveProd.product) (lower $cveProd.vendor)) }}
+                <span class="vp-product-pill" title="{{ $cveProd.product }}">{{ $cveProd.product | truncate 44 }}</span>
+              {{ end }}
             </div>
             {{ end }}
             <div class="radar-item-desc">{{ .summary }}</div>

@@ -694,6 +694,18 @@
     }
   }
 
+  // Clicking any per-card Vendor pill filters both homepage panels to that vendor (click again to clear)
+  document.querySelectorAll("[data-vendor-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const picked = btn.dataset.vendorPick || "";
+      if (!picked) return;
+      activeVendorFilter = activeVendorFilter === picked ? "all" : picked;
+      syncVendorStripUi();
+      applyHomeKevFilters();
+      applyHomeCvssFilters();
+    });
+  });
+
   // 6. Home: Breaches tab switcher (Breach News vs Ransomware Leaks)
   const breachTabBtns = document.querySelectorAll("[data-breach-tab]");
   const storiesList = document.getElementById("breaches-stories-list");
