@@ -1,293 +1,93 @@
 {{ define "main" }}
-<div class="page-header builder-page-head">
-  <div class="article-meta" style="margin-bottom:0.45rem;">
-    <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
-    <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Pre-Made Templates</a>
-    <span class="badge badge-accent">⚡ INTERACTIVE STUDIO</span>
-    <span class="badge badge-muted">100% Client-Side · Zero Data Leaves Browser</span>
-  </div>
-  <h1>⚡ Defender XDR &amp; Sentinel KQL Query Builder</h1>
-  <p>Generate custom per-device <strong>Exposure &amp; Triage Priority</strong> KQL reports in seconds. Load a KEV preset or drop in any new CVE/software, toggle telemetry legs, and copy, download <code>.kql</code>, or share a pre-filled link.</p>
-</div>
-
-<!-- Instant CVE -> IOC Auto-Builder Bar -->
-<div class="cve-lookup-box">
-  <div class="cve-lookup-top">
-    <div class="cve-lookup-title">
-      <span class="badge badge-danger">⚡ CVE → IOC HUNT</span>
-      <strong>Enter any CVE number to pull intel, PoCs &amp; known IOCs and auto-build the KQL query</strong>
+<div class="cve-hunter-shell" id="cve-hunter" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}">
+  <div class="page-header" style="margin-bottom:1.25rem;">
+    <div class="article-meta" style="margin-bottom:0.45rem;">
+      <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
+      <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Pre-Made Templates</a>
+      <span class="badge badge-accent">⚡ 1-CLICK CVE → IOC HUNT</span>
     </div>
-    <div class="cve-lookup-examples">
-      <span class="metric-dim">Try:</span>
-      <button type="button" class="mini-tab" data-quick-cve="CVE-2026-131524">CVE-2026-131524</button>
-      <button type="button" class="mini-tab" data-quick-cve="CVE-2024-38474">CVE-2024-38474</button>
-      <button type="button" class="mini-tab" data-quick-cve="CVE-2021-44228">CVE-2021-44228</button>
-      <button type="button" class="mini-tab" data-quick-cve="CVE-2025-0411">CVE-2025-0411</button>
+    <h1>CVE → IOC KQL Generator</h1>
+    <p>Drop in a CVE number. Automatically pulls known IOCs (IPs, domains/URLs, hashes, exploit keywords &amp; public PoCs) and outputs a ready-to-paste Defender XDR or Sentinel hunting query.</p>
+  </div>
+
+  <!-- Single Clean Input Box -->
+  <div class="cve-hero-input">
+    <div class="cve-hero-row">
+      <div class="cve-input-wrap">
+        <span class="cve-input-prompt">CVE://</span>
+        <input type="text"
+               id="kb-cve-input"
+               placeholder="CVE-2026-131524"
+               autocomplete="off"
+               spellcheck="false"
+               aria-label="Enter CVE number">
+      </div>
+      <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Generate IOC Query</button>
+    </div>
+
+    <div class="cve-hero-subbar">
+      <div class="cve-quick-chips">
+        <span class="metric-dim mono">Hot CVEs:</span>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-131524">CVE-2026-131524</button>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-142383">CVE-2026-142383</button>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2026-145705">CVE-2026-145705</button>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2024-38474">CVE-2024-38474</button>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2021-44228">CVE-2021-44228</button>
+        <button type="button" class="mini-tab" data-quick-cve="CVE-2024-1709">CVE-2024-1709</button>
+      </div>
+      <div class="cve-hero-opts">
+        <div class="mini-tabs" role="group" aria-label="Platform">
+          <button type="button" class="mini-tab active" data-platform="xdr">Defender XDR</button>
+          <button type="button" class="mini-tab" data-platform="sentinel">Sentinel</button>
+        </div>
+        <div class="mini-tabs" role="group" aria-label="Lookback">
+          <button type="button" class="mini-tab" data-lookback="7d">7d</button>
+          <button type="button" class="mini-tab active" data-lookback="30d">30d</button>
+          <button type="button" class="mini-tab" data-lookback="90d">90d</button>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="cve-lookup-row">
-    <input type="text" id="kb-lookup-cve" class="filter-input" placeholder="Enter CVE ID (e.g. CVE-2026-131524, CVE-2024-1709)..." aria-label="CVE ID to lookup">
-    <button type="button" id="kb-lookup-btn" class="btn-solid">🔍 Pull CVE &amp; Build KQL</button>
-  </div>
-  <div id="kb-lookup-result" class="cve-lookup-result is-hidden"></div>
-</div>
 
-<!-- One-Click KEV / Software Presets Strip -->
-<div class="builder-presets-bar">
-  <span class="builder-presets-label">Presets:</span>
-  <div class="filter-pills" id="builder-presets" role="group" aria-label="Load KQL preset">
-    <button type="button" class="filter-pill active" data-preset="openssl">OpenSSL</button>
-    <button type="button" class="filter-pill" data-preset="apache">Apache / Tomcat</button>
-    <button type="button" class="filter-pill" data-preset="fortinet">Fortinet</button>
-    <button type="button" class="filter-pill" data-preset="cisco">Cisco ASA / VPN</button>
-    <button type="button" class="filter-pill" data-preset="ivanti">Ivanti EPM / VPN</button>
-    <button type="button" class="filter-pill" data-preset="vmware">VMware Tools</button>
-    <button type="button" class="filter-pill" data-preset="iis">IIS / Exchange</button>
-    <button type="button" class="filter-pill" data-preset="java">Java / Log4j</button>
-    <button type="button" class="filter-pill" data-preset="sevenzip">7-Zip</button>
-    <button type="button" class="filter-pill" data-preset="rmm">RMM Shadow Hunt</button>
-    <button type="button" class="filter-pill" data-preset="custom">+ Blank Custom</button>
-  </div>
-</div>
+  <!-- Live Intel & Discovered IOCs Summary Strip -->
+  <div id="kb-intel-card" class="cve-intel-card is-hidden"></div>
 
-<!-- Two-Column Studio Workspace -->
-<div class="builder-workspace">
-  <!-- Left Panel: Configuration Controls -->
-  <div class="builder-controls">
-    <!-- 1. Target Identity & Platform -->
-    <section class="builder-card">
-      <div class="builder-card-head">
-        <h2><span class="hash">01</span> Target &amp; Platform</h2>
+  <!-- Live KQL Output IDE -->
+  <div class="builder-ide" id="kb-ide-wrap">
+    <div class="builder-ide-header">
+      <div class="builder-ide-file">
+        <span class="status-dot"></span>
+        <span id="kb-filename">Enter a CVE above to generate your IOC hunt query</span>
       </div>
-      <div class="builder-field-row">
-        <label class="builder-field">
-          <span>Target Software / Report Label</span>
-          <input type="text" id="kb-label" value="OpenSSL" placeholder="e.g. OpenSSL, WinRAR, FortiClient">
-        </label>
-        <label class="builder-field">
-          <span>Lookback Window</span>
-          <select id="kb-lookback">
-            <option value="24h">24 hours (24h)</option>
-            <option value="7d">7 days (7d)</option>
-            <option value="14d">14 days (14d)</option>
-            <option value="30d" selected>30 days (30d)</option>
-            <option value="90d">90 days (90d · Sentinel)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="builder-field">
-        <span>Target Platform Schema</span>
-        <div class="builder-seg" role="group" aria-label="Target platform">
-          <button type="button" class="builder-seg-btn active" data-platform="xdr">Defender XDR (Timestamp)</button>
-          <button type="button" class="builder-seg-btn" data-platform="sentinel">Microsoft Sentinel (TimeGenerated)</button>
-        </div>
-      </div>
-
-      <div class="builder-field">
-        <span>Output Mode</span>
-        <div class="builder-seg" role="group" aria-label="Output mode">
-          <button type="button" class="builder-seg-btn active" data-outmode="device">Per-Device Triage Report</button>
-          <button type="button" class="builder-seg-btn" data-outmode="summary">Executive Summary Rollup</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. Telemetry Source Toggles -->
-    <section class="builder-card">
-      <div class="builder-card-head">
-        <h2><span class="hash">02</span> Telemetry Tables</h2>
-        <span class="badge badge-cyan" id="kb-table-badge">7 tables</span>
-      </div>
-      <div class="builder-toggles-grid">
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-cves">
-          <span><strong>TVM CVEs</strong><small>DeviceTvmSoftwareVulnerabilities</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-inv" checked>
-          <span><strong>Software Inventory</strong><small>DeviceTvmSoftwareInventory</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-dll" checked>
-          <span><strong>Loaded Libraries</strong><small>DeviceImageLoadEvents</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-proc" checked>
-          <span><strong>Process &amp; Children</strong><small>DeviceProcessEvents</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-net" checked>
-          <span><strong>Public Network</strong><small>DeviceNetworkEvents</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-src-alerts" checked>
-          <span><strong>Defender Alerts</strong><small>AlertInfo + AlertEvidence</small></span>
-        </label>
-        <label class="builder-toggle builder-toggle-ioc">
-          <input type="checkbox" id="kb-src-iocs">
-          <span><strong>Known IOCs Hunt</strong><small>IPs / Domains / SHA256 Hashes</small></span>
-        </label>
-      </div>
-    </section>
-
-    <!-- 2b. Known IOCs (Auto-Populated or Paste & Auto-Extract) -->
-    <section class="builder-card">
-      <div class="builder-card-head">
-        <h2><span class="hash">IOC</span> Known CVE IOCs</h2>
-        <span class="badge badge-danger" id="kb-ioc-count-badge">0 IOCs</span>
-      </div>
-      <div class="builder-field">
-        <span>Smart Paste &amp; Auto-Extract <small class="metric-dim">(paste raw/defanged text from OTX, GreyNoise, or advisory)</small></span>
-        <div class="ioc-paste-row">
-          <input type="text" id="kb-ioc-raw" placeholder="Paste messy text with 1.2.3[.]4, hxxps://evil[.]com, SHA256 hashes...">
-          <button type="button" id="kb-ioc-extract" class="mini-tab active">⚡ Extract</button>
-        </div>
-      </div>
-      <div class="builder-field-row">
-        <label class="builder-field">
-          <span>Malicious IPs <small class="metric-dim">(DeviceNetworkEvents)</small></span>
-          <textarea id="kb-ioc-ips" rows="2" placeholder="198.51.100.24, 203.0.113.7"></textarea>
-        </label>
-        <label class="builder-field">
-          <span>Domains / URLs <small class="metric-dim">(RemoteUrl)</small></span>
-          <textarea id="kb-ioc-domains" rows="2" placeholder="malicious-c2.example, /cgi-bin/exploit"></textarea>
-        </label>
-      </div>
-      <label class="builder-field">
-        <span>File Hashes <small class="metric-dim">(SHA256 / SHA1 / MD5 in DeviceFileEvents &amp; DeviceProcessEvents)</small></span>
-        <textarea id="kb-ioc-hashes" rows="2" placeholder="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"></textarea>
-      </label>
-    </section>
-
-    <!-- 3. Target Matching Arrays -->
-    <section class="builder-card">
-      <div class="builder-card-head">
-        <h2><span class="hash">03</span> Match Criteria</h2>
-        <span class="metric-dim" style="font-family:var(--font-mono); font-size:0.7rem;">Comma or newline separated</span>
-      </div>
-
-      <label class="builder-field">
-        <span>Target CVE IDs <small class="metric-dim">(optional — auto-enables TVM CVEs leg)</small></span>
-        <input type="text" id="kb-cves" placeholder="e.g. CVE-2026-145705, CVE-2026-131524">
-      </label>
-
-      <label class="builder-field">
-        <span>Software Names <small class="metric-dim">(TVM SoftwareName)</small></span>
-        <textarea id="kb-software" rows="2" placeholder="openssl, libssl, libcrypto"></textarea>
-      </label>
-
-      <label class="builder-field">
-        <span>Process Binaries <small class="metric-dim">(FileName)</small></span>
-        <textarea id="kb-binaries" rows="2" placeholder="openssl.exe, openssl"></textarea>
-      </label>
-
-      <div class="builder-field-row">
-        <label class="builder-field">
-          <span>Library / DLL Patterns</span>
-          <textarea id="kb-libs" rows="2" placeholder="libcrypto, libssl, ssleay32"></textarea>
-        </label>
-        <label class="builder-field">
-          <span>Folder Path Keyword <small class="metric-dim">(optional)</small></span>
-          <input type="text" id="kb-folder" placeholder="e.g. openssl">
-        </label>
-      </div>
-
-      <div class="builder-field">
-        <span>Suspicious Child Process Profile</span>
-        <select id="kb-child-preset">
-          <option value="shells">Windows + Linux Shells &amp; LOLBins (Default)</option>
-          <option value="webshell">Web Server RCE (w3wp / Apache / Java)</option>
-          <option value="archive">Archive / Document Phishing (7-Zip / PDF)</option>
-          <option value="custom">Custom List</option>
-        </select>
-        <textarea id="kb-children" rows="2" style="margin-top:0.4rem;" placeholder="cmd.exe, powershell.exe, pwsh.exe, bash, sh..."></textarea>
-      </div>
-
-      <div class="builder-field-row">
-        <label class="builder-field">
-          <span>Alert Keyword</span>
-          <input type="text" id="kb-alert-kw" placeholder="e.g. OpenSSL">
-        </label>
-        <label class="builder-field">
-          <span>High-Risk Ports <small class="metric-dim">(optional)</small></span>
-          <input type="text" id="kb-ports" placeholder="e.g. 389, 1389, 4444">
-        </label>
-      </div>
-
-      <label class="builder-field">
-        <span>Alert Titles <small class="metric-dim">(optional exact matches)</small></span>
-        <textarea id="kb-alert-titles" rows="2" placeholder="Suspicious OpenSSL execution, Potential human-operated malicious activity"></textarea>
-      </label>
-
-      <label class="builder-field">
-        <span>Exclude Binaries / Noise <small class="metric-dim">(optional)</small></span>
-        <input type="text" id="kb-exclude" placeholder="e.g. approved-agent.exe, scanner.exe">
-      </label>
-    </section>
-
-    <!-- 4. Triage & Output Modifiers -->
-    <section class="builder-card">
-      <div class="builder-card-head">
-        <h2><span class="hash">04</span> Triage &amp; Output Options</h2>
-      </div>
-      <div class="builder-toggles-grid">
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-opt-exposed-only">
-          <span><strong>Internet-Facing Only</strong><small>Filter to IsInternetFacing == true</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-opt-active-only">
-          <span><strong>Active / Alerted Only</strong><small>Hide quiet inventory-only hosts</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-opt-legacy" checked>
-          <span><strong>LegacyOS Flag</strong><small>Flag Server 2008 / 2012</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-opt-waves" checked>
-          <span><strong>PatchWave (1–4)</strong><small>Group into rollout waves</small></span>
-        </label>
-        <label class="builder-toggle">
-          <input type="checkbox" id="kb-opt-actions" checked>
-          <span><strong>RecommendedActions</strong><small>Dynamic per-device playbooks</small></span>
-        </label>
-      </div>
-    </section>
-  </div>
-
-  <!-- Right Panel: Sticky Live KQL IDE Output -->
-  <div class="builder-output-col">
-    <div class="builder-ide">
-      <div class="builder-ide-header">
-        <div class="builder-ide-file">
-          <span class="status-dot"></span>
-          <span id="kb-filename">OpenSSL-Exposure-and-Activity-Report.kql</span>
-        </div>
-        <div class="builder-ide-stats">
-          <span class="badge badge-cyan" id="kb-stat-lines">0 lines</span>
-          <span class="badge badge-muted" id="kb-stat-platform">Defender XDR</span>
-        </div>
-      </div>
-
-      <div class="builder-ide-toolbar">
-        <button type="button" id="kb-copy" class="btn-solid">⎘ Copy KQL</button>
-        <button type="button" id="kb-download" class="btn-outline">↓ Download .kql</button>
-        <button type="button" id="kb-share" class="btn-outline">🔗 Share Link</button>
-        <button type="button" id="kb-reset" class="btn-outline" style="margin-left:auto;">↺ Reset</button>
-      </div>
-
-      <div class="builder-code-scroll">
-        <pre class="builder-code"><code id="kb-code-preview"></code></pre>
+      <div class="builder-ide-stats">
+        <span class="badge badge-cyan" id="kb-stat-lines">0 lines</span>
+        <span class="badge badge-muted" id="kb-stat-platform">Defender XDR · 30d</span>
       </div>
     </div>
 
-    <!-- Live Priority Ladder Preview -->
-    <div class="builder-summary-card">
-      <div class="sidebar-label" style="margin-bottom:0.45rem;">Active Triage Priority Ladder</div>
-      <div id="kb-priority-preview" class="builder-priority-pills"></div>
+    <div class="builder-ide-toolbar">
+      <button type="button" id="kb-copy" class="btn-solid">⎘ Copy KQL</button>
+      <button type="button" id="kb-download" class="btn-outline">↓ Download .kql</button>
+      <div class="cve-pivot-links" id="kb-pivots"></div>
+    </div>
+
+    <div class="builder-code-scroll cve-code-tall">
+      <pre class="builder-code"><code id="kb-code-preview"></code></pre>
     </div>
   </div>
+
+  <!-- Optional Collapsed Drawer: Only if you want to drop in extra IOCs from an advisory -->
+  <details class="cve-extra-drawer">
+    <summary>+ Paste extra IOCs from an advisory / OTX / ticket (optional)</summary>
+    <div class="cve-extra-body">
+      <textarea id="kb-extra-raw" rows="2" placeholder="Paste any raw or defanged IPs (1.2.3[.]4), URLs (hxxps://...), domains, SHA256/MD5 hashes — auto-extracted straight into the KQL above..."></textarea>
+      <div style="display:flex; gap:0.5rem; margin-top:0.5rem; align-items:center;">
+        <button type="button" id="kb-extra-add" class="btn-solid" style="padding:0.32rem 0.7rem; font-size:0.75rem;">⚡ Merge into KQL</button>
+        <button type="button" id="kb-extra-clear" class="btn-outline" style="padding:0.32rem 0.7rem; font-size:0.75rem;">Clear Extra</button>
+        <span id="kb-extra-status" class="metric-dim mono" style="font-size:0.74rem;"></span>
+      </div>
+    </div>
+  </details>
 </div>
 
 {{ $builderJs := resources.Get "js/kql-builder.js" | minify | fingerprint }}

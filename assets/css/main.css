@@ -2129,8 +2129,178 @@ body.wide-reading .article-wrap-guide {
    Interactive KQL Query Builder Studio (/hunting/builder/)
    ========================================================================== */
 
-.builder-page-head {
-  margin-bottom: 1.1rem;
+/* ==========================================================================
+   1-Input CVE -> IOC KQL Generator (/hunting/builder/)
+   ========================================================================== */
+
+.cve-hunter-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.cve-hero-input {
+  padding: 1.05rem 1.15rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, var(--bg-elevated)), var(--bg-elevated) 55%);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.cve-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.cve-input-wrap {
+  flex: 1 1 280px;
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-sm);
+  padding: 0 0.75rem;
+  transition: border-color 0.15s ease;
+}
+
+.cve-input-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.cve-input-prompt {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-right: 0.5rem;
+  user-select: none;
+}
+
+.cve-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.62rem 0;
+  outline: none;
+}
+
+.cve-go-btn {
+  padding: 0.6rem 1.15rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.cve-hero-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.cve-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.74rem;
+}
+
+.cve-hero-opts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cve-intel-card {
+  padding: 0.9rem 1.05rem;
+  margin-bottom: 1rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.84rem;
+}
+
+.cve-intel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+}
+
+.cve-intel-desc {
+  margin: 0 0 0.55rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+}
+
+.cve-intel-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.cve-pivot-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  margin-left: auto;
+}
+
+.cve-code-tall {
+  max-height: 620px;
+  min-height: 360px;
+}
+
+.cve-extra-drawer {
+  margin-top: 0.85rem;
+  background: var(--bg-elevated);
+  border: 1px dashed var(--border-bright);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.95rem;
+}
+
+.cve-extra-drawer summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.cve-extra-drawer summary:hover {
+  color: var(--accent);
+}
+
+.cve-extra-body {
+  margin-top: 0.65rem;
+}
+
+.cve-extra-body textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  outline: none;
+  resize: vertical;
+}
+
+.cve-extra-body textarea:focus {
+  border-color: var(--accent);
 }
 
 /* Instant CVE -> IOC Lookup Box */

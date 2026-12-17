@@ -57,3 +57,6 @@ params:
   critCveLimitHome: 10
   newsLimitHome: 12
   breachLimitHome: 10
+  # Optional: URL of your deployed Cloudflare Worker (see workers/cve-ioc-proxy/worker.js)
+  # to pull live AlienVault OTX + ThreatFox + GreyNoise IOCs for ANY arbitrary CVE on demand
+  iocProxyURL: ""
