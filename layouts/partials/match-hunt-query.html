@@ -43,6 +43,26 @@
   {{- $url = "/hunting/templates/microsoft-iis-exchange-sharepoint-exposure-report/" -}}
   {{- $label = "IIS/Exchange KQL" -}}
   {{- $matched = true -}}
+{{- else if findRE `(crushftp|moveit|goanywhere|cleo|vltrader|lexicom|serv-u)` $text -}}
+  {{- $url = "/hunting/templates/mft-file-transfer-exposure-report/" -}}
+  {{- $label = "MFT KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(nginx|haproxy|traefik|envoy|caddy)` $text -}}
+  {{- $url = "/hunting/templates/nginx-reverse-proxy-exposure-report/" -}}
+  {{- $label = "NGINX/Proxy KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(confluence|jira|bitbucket|atlassian|gitlab|jenkins|teamcity|docker)` $text -}}
+  {{- $url = "/hunting/templates/devops-atlassian-gitlab-jenkins-exposure-report/" -}}
+  {{- $label = "DevOps KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(sql server|mssql|postgresql|postgres|mysql|mariadb|redis|mongodb)` $text -}}
+  {{- $url = "/hunting/templates/database-servers-exposure-report/" -}}
+  {{- $label = "Database KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(node\.js|nodejs|next\.js|nextjs|\bpython\b|django|fastapi|asp\.net)` $text -}}
+  {{- $url = "/hunting/templates/nodejs-python-dotnet-runtime-exposure-report/" -}}
+  {{- $label = "Runtime KQL" -}}
+  {{- $matched = true -}}
 {{- else if findRE `(\bphp\b|php-cgi|php-fpm|xampp|wampserver|wordpress|drupal|laravel)` $text -}}
   {{- $url = "/hunting/templates/php-web-runtime-exposure-report/" -}}
   {{- $label = "PHP KQL" -}}

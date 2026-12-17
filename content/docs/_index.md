@@ -14,7 +14,7 @@ Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built fo
 | **Threat Radar (Home)** | [`/`](/) | Live CISA KEVs (48h fresh), NCSC NZ advisories, Critical CVEs (CVSS 9.5+), EPSS scores, priority infra highlights, breach news & ransomware leaks |
 | **Hunting & KQL Catalog** | [`/hunting/`](/hunting/) | 22+ ready-to-paste Defender XDR / Sentinel KQL queries: Software Exposure Reports, **User Investigation Templates**, and Threat Hunts |
 | **CVE → IOC KQL Builder** | [`/hunting/builder/`](/hunting/builder/) | Drop in 1 CVE, a comma list, or a **full security advisory** → pulls live OTX, ThreatFox, Nuclei, PoC-in-GitHub & EPSS into one shareable KQL hunt |
-| **Analyst Tools** | [`/tools/`](/tools/) | 5 everyday SOC utilities (3 **100% local in-browser**, 2 **live DNS/Threat lookups** with explicit disclosure) |
+| **Analyst Tools** | [`/tools/`](/tools/) | 6 everyday SOC utilities (3 **100% local in-browser**, 3 **live DNS/Cert/Threat lookups** with explicit disclosure) |
 | **Technical Guides** | [`/guides/`](/guides/) | Deep field guides (*Everything Email* & *Malware Analysis*) with Mermaid diagrams and Focus Mode |
 | **Useful Resources** | [`/wiki/`](/wiki/) | Searchable, starred directory of free & open-source threat intel, KQL repos, sandboxes, DFIR & NZ cyber links |
 | **CISA KEV & NCSC NZ** | [`/kev/`](/kev/) | Full searchable/filterable KEV + NCSC NZ table with EPSS ≥ 10%, Ransomware, and Priority Infra filters |
@@ -80,6 +80,7 @@ Every tool displays a prominent privacy banner at the top so you always know whe
 | **[Regex & KQL Pattern Tester](/tools/regex/)** | **🔒 100% In-Browser** | Live multi-line log highlighting, capture groups table, SOC presets (IPv4, CVEs, LOLBins, PowerShell `-enc`, Windows paths, SHA-256), and 1-click KQL `matches regex @"..."` + `dynamic([])` export |
 | **[Email DNS Security Auditor](/tools/email-dns/)** | **🌐 Live (1.1.1.1 DoH)** | Sends only the domain name to Cloudflare DoH → checks MX provider, SPF + recursive DNS lookup counter (warns >8 / fails >10), common + custom DKIM selectors, DMARC, MTA-STS, TLS-RPT, BIMI, and grades posture A–F |
 | **[IP & Domain Threat Triage](/tools/ip-domain/)** | **🌐 Live (Worker + RDAP/DoH)** | Sends only the public IP/domain to the Cloudflare Worker (private RFC1918 IPs are blocked locally) → easy-to-read tags (**⭐ Popular Site**, **🟢 Benign RIOT**, **🍼 Young Domain / 🏛 Established**, **🌍 Country**, **🔴 OTX/ThreatFox/URLhaus**, **🔓 Open Ports/CVEs**) + 1-click Defender/Sentinel sweep KQL |
+| **[Cert Transparency, Subdomains & Lookalike Recon](/tools/cert-recon/)** | **🌐 Live (Worker + crt.sh + 1.1.1.1)** | Inspects `crt.sh` Certificate Transparency logs for subdomains & recent TLS certs, audits HTTPS security headers (`HSTS`/`CSP`), detects live resolving typosquatting/lookalike domains (flagging active MX phishing risk), and builds a Defender lookalike hunt KQL |
 
 ---
 

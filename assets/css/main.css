@@ -3805,3 +3805,87 @@ button.brief-copy-pill.is-copied {
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+
+/* ==========================================================================
+   Standup Threat Brief Bar, MITRE ATT&CK Strip, Cert Subdomains & KQL Quick-Fill
+   ========================================================================== */
+
+.infra-legend-bar {
+  justify-content: space-between;
+}
+
+.infra-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.9rem;
+}
+
+.standup-brief-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.standup-brief-btn {
+  padding: 0.25rem 0.65rem !important;
+  font-size: 0.74rem !important;
+}
+
+.mitre-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+  margin-bottom: 1.25rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.mitre-bar-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--cyan);
+  margin-right: 0.25rem;
+}
+
+.cr-sub-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-height: 250px;
+  overflow: auto;
+}
+
+.kql-quickfill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.85rem 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  border-radius: var(--radius-sm);
+  background: var(--cyan-soft);
+}
+
+.kql-qf-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 0.34rem 0.65rem;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.kql-qf-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}

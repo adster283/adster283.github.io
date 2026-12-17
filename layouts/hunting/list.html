@@ -64,6 +64,23 @@
   </div>
 </div>
 
+<!-- Interactive MITRE ATT&CK Tactic Coverage Bar -->
+{{ $tacticOrder := slice "Initial Access" "Execution" "Persistence" "Privilege Escalation" "Defense Evasion" "Credential Access" "Collection" "Exfiltration" "Impact" }}
+<div class="mitre-bar" role="group" aria-label="Filter by MITRE ATT&CK tactic">
+  <span class="mitre-bar-label mono">ATT&amp;CK:</span>
+  <button type="button" class="mini-tab active" data-filter-tactic="all">All Tactics</button>
+  {{ range $tactic := $tacticOrder }}
+    {{ $count := 0 }}
+    {{ range $allPages }}
+      {{ $ts := partial "mitre-tactics.html" .Params.mitre }}
+      {{ if in $ts $tactic }}{{ $count = add $count 1 }}{{ end }}
+    {{ end }}
+    {{ if gt $count 0 }}
+    <button type="button" class="mini-tab" data-filter-tactic="{{ lower $tactic }}">{{ $tactic }} <span class="metric-dim">({{ $count }})</span></button>
+    {{ end }}
+  {{ end }}
+</div>
+
 {{ if and (not $isTemplatesPage) (gt (len $templatePages) 0) }}
 <div class="hunt-section-group" data-group="template">
   <div class="section-head">
@@ -80,11 +97,14 @@
     {{ $tables := delimit (.Params.tables | default slice) " " }}
     {{ $cves := delimit (.Params.cve | default slice) " " }}
     {{ $tags := delimit (.Params.tags | default slice) " " }}
-    {{ $search := printf "%s %s %s %s %s %s %s template triage priority patchwave" .Title (.Params.summary | default .Summary) $cat $platforms $tables $cves $tags }}
+    {{ $mitreCodes := delimit (.Params.mitre | default slice) " " }}
+    {{ $tactics := delimit (partial "mitre-tactics.html" .Params.mitre) "|" }}
+    {{ $search := printf "%s %s %s %s %s %s %s %s %s template triage priority patchwave" .Title (.Params.summary | default .Summary) $cat $platforms $tables $cves $tags $mitreCodes $tactics }}
     <a class="feed-card feed-card-template hunt-card"
        href="{{ .RelPermalink }}"
        data-kind="template"
        data-cat="{{ lower $cat }}"
+       data-tactics="{{ lower $tactics }}"
        data-platforms="{{ $platforms }}"
        data-severity="{{ .Params.severity | default "info" }}"
        data-search="{{ $search }}">
@@ -123,11 +143,14 @@
     {{ $tables := delimit (.Params.tables | default slice) " " }}
     {{ $cves := delimit (.Params.cve | default slice) " " }}
     {{ $tags := delimit (.Params.tags | default slice) " " }}
-    {{ $search := printf "%s %s %s %s %s %s threat hunt" .Title (.Params.summary | default .Summary) $platforms $tables $cves $tags }}
+    {{ $mitreCodes := delimit (.Params.mitre | default slice) " " }}
+    {{ $tactics := delimit (partial "mitre-tactics.html" .Params.mitre) "|" }}
+    {{ $search := printf "%s %s %s %s %s %s %s %s threat hunt" .Title (.Params.summary | default .Summary) $platforms $tables $cves $tags $mitreCodes $tactics }}
     <a class="feed-card hunt-card"
        href="{{ .RelPermalink }}"
        data-kind="hunt"
        data-cat="threat hunt"
+       data-tactics="{{ lower $tactics }}"
        data-platforms="{{ $platforms }}"
        data-severity="{{ .Params.severity | default "info" }}"
        data-search="{{ $search }}">
@@ -161,11 +184,14 @@
   {{ $tables := delimit (.Params.tables | default slice) " " }}
   {{ $cves := delimit (.Params.cve | default slice) " " }}
   {{ $tags := delimit (.Params.tags | default slice) " " }}
-  {{ $search := printf "%s %s %s %s %s %s %s template triage priority patchwave" .Title (.Params.summary | default .Summary) $cat $platforms $tables $cves $tags }}
+  {{ $mitreCodes := delimit (.Params.mitre | default slice) " " }}
+  {{ $tactics := delimit (partial "mitre-tactics.html" .Params.mitre) "|" }}
+  {{ $search := printf "%s %s %s %s %s %s %s %s %s template triage priority patchwave" .Title (.Params.summary | default .Summary) $cat $platforms $tables $cves $tags $mitreCodes $tactics }}
   <a class="feed-card feed-card-template hunt-card"
      href="{{ .RelPermalink }}"
      data-kind="template"
      data-cat="{{ lower $cat }}"
+     data-tactics="{{ lower $tactics }}"
      data-platforms="{{ $platforms }}"
      data-severity="{{ .Params.severity | default "info" }}"
      data-search="{{ $search }}">

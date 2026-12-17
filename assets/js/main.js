@@ -676,6 +676,7 @@
   if (huntCards.length > 0) {
     let activeKind = "all";
     let activeCat = "all";
+    let activeTactic = "all";
     let activePlatform = "all";
     let activeSeverity = "all";
 
@@ -685,15 +686,17 @@
       huntCards.forEach((card) => {
         const kind = (card.dataset.kind || "hunt").toLowerCase();
         const cat = (card.dataset.cat || "").toLowerCase();
+        const tactics = (card.dataset.tactics || "").toLowerCase().split("|").filter(Boolean);
         const platforms = (card.dataset.platforms || "").toLowerCase();
         const severity = (card.dataset.severity || "").toLowerCase();
         const haystack = (card.dataset.search || "").toLowerCase();
         const matchKind = activeKind === "all" || kind === activeKind;
         const matchCat = activeCat === "all" || cat === activeCat;
+        const matchTactic = activeTactic === "all" || tactics.includes(activeTactic);
         const matchPlatform = activePlatform === "all" || platforms.includes(activePlatform);
         const matchSeverity = activeSeverity === "all" || severity === activeSeverity;
         const matchQuery = !q || haystack.includes(q);
-        const show = matchKind && matchCat && matchPlatform && matchSeverity && matchQuery;
+        const show = matchKind && matchCat && matchTactic && matchPlatform && matchSeverity && matchQuery;
         card.style.display = show ? "" : "none";
         if (show) visible++;
       });
@@ -732,6 +735,15 @@
         document.querySelectorAll("[data-filter-platform]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         activePlatform = btn.dataset.filterPlatform.toLowerCase();
+        applyHuntFilters();
+      });
+    });
+
+    document.querySelectorAll("[data-filter-tactic]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-filter-tactic]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTactic = (btn.dataset.filterTactic || "all").toLowerCase();
         applyHuntFilters();
       });
     });
@@ -854,6 +866,7 @@
     { type: "TOOL", title: "🔍 IP & Domain Threat Triage", summary: "OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise, RDAP age & country tags", url: "/tools/ip-domain/", external: false },
     { type: "TOOL", title: "✉ Email Header & .eml Forensics Analyzer (Local)", summary: "100% in-browser hop timeline, SPF/DKIM/DMARC hints & Defender EmailEvents KQL", url: "/tools/email-analyzer/", external: false },
     { type: "TOOL", title: "🛡 Email DNS Security Auditor (SPF / DKIM / DMARC / MTA-STS)", summary: "Live Cloudflare 1.1.1.1 DoH posture grading & recursive SPF lookup counter", url: "/tools/email-dns/", external: false },
+    { type: "TOOL", title: "🔐 Cert Transparency, Subdomains & Lookalike Domain Recon", summary: "crt.sh certs & subdomains, HTTPS security headers & live DoH typosquatting check", url: "/tools/cert-recon/", external: false },
     { type: "TOOL", title: "🧪 SecChef (CyberChef-Lite · Local)", summary: "Base64, PowerShell -enc, SafeLinks unwrap, JWT decode, IOC defang & timestamps", url: "/tools/secchef/", external: false },
     { type: "TOOL", title: ".* Regex & KQL Pattern Tester (Local)", summary: "Live log regex matching, SOC presets & 1-click KQL matches regex escaper", url: "/tools/regex/", external: false },
     { type: "PAGE", title: "🧰 All Analyst Tools", summary: "Browse all local & live SOC utilities", url: "/tools/", external: false },
@@ -928,6 +941,13 @@
         title: `🛡 Audit Email DNS for ${refanged} (SPF / DKIM / DMARC)`,
         summary: "Live Cloudflare 1.1.1.1 DoH check for MX, SPF lookup count, DMARC & MTA-STS",
         url: `/tools/email-dns/?domain=${encodeURIComponent(refanged)}`,
+        external: false
+      });
+      actions.push({
+        type: "ACTION",
+        title: `🔐 Cert & Lookalike Domain Recon for ${refanged}`,
+        summary: "Check crt.sh subdomains, HTTPS headers & live typosquatting/phishing lookalikes",
+        url: `/tools/cert-recon/?domain=${encodeURIComponent(refanged)}`,
         external: false
       });
     }
@@ -1375,6 +1395,188 @@
             });
           }
         }
+      }
+    }
+  }
+
+  // 15. Homepage 12h / 24h / 48h Threat Summary Brief Exporter
+  const standupBar = document.getElementById("standup-brief-bar");
+  const standupCopyBtn = document.getElementById("standup-brief-copy");
+  if (standupBar && standupCopyBtn) {
+    let briefHours = 24;
+    standupBar.querySelectorAll("[data-brief-hours]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        standupBar.querySelectorAll("[data-brief-hours]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        briefHours = parseInt(btn.dataset.briefHours || "24", 10) || 24;
+      });
+    });
+
+    standupCopyBtn.addEventListener("click", async () => {
+      try {
+        const rawPool = JSON.parse(standupBar.dataset.items || "[]");
+        const byKey = new Map();
+        rawPool.forEach((it) => {
+          const key = it.cve || it.url || it.title;
+          if (!key) return;
+          const prev = byKey.get(key);
+          if (!prev) {
+            byKey.set(key, { ...it, ts: Date.parse(it.publishedAt || "") || 0 });
+          } else {
+            byKey.set(key, {
+              ...prev,
+              inKev: prev.inKev || it.inKev,
+              ransomware: prev.ransomware || it.ransomware,
+              cvss: prev.cvss || it.cvss,
+              infra: prev.infra || it.infra,
+              tplUrl: prev.tplUrl || it.tplUrl,
+              tplLabel: prev.tplLabel || it.tplLabel,
+              ts: Math.max(prev.ts, Date.parse(it.publishedAt || "") || 0)
+            });
+          }
+        });
+
+        const cutoff = Date.now() - briefHours * 3600 * 1000;
+        const allItems = Array.from(byKey.values()).sort((a, b) => {
+          const ia = a.infra ? 1 : 0;
+          const ib = b.infra ? 1 : 0;
+          if (ia !== ib) return ib - ia;
+          return b.ts - a.ts;
+        });
+
+        let windowItems = allItems.filter((it) => it.ts >= cutoff);
+        let fellBack = false;
+        if (windowItems.length === 0) {
+          windowItems = allItems.slice(0, 6);
+          fellBack = true;
+        }
+
+        const now = new Date();
+        const nzNow = now.toLocaleString("en-NZ", { timeZone: "Pacific/Auckland", hour12: false });
+        const fmtLine = (it) => {
+          const live = it.cve && epssRegistry[it.cve] && epssRegistry[it.cve].epss != null
+            ? formatEpssPct(epssRegistry[it.cve].epss)
+            : (it.epssPct || "");
+          const tags = [];
+          if (it.infra) tags.push(`[${it.infra}]`);
+          if (it.kind === "ncsc") tags.push("NCSC NZ Advisory");
+          if (it.inKev) tags.push("Actively Exploited (KEV)");
+          if (it.ransomware) tags.push("Ransomware");
+          if (it.cvss) tags.push(`CVSS ${it.cvss}`);
+          if (live) tags.push(`EPSS ${live}`);
+          const head = it.cve ? `${it.cve}` : (it.title || "Advisory");
+          const desc = it.affected && it.affected !== "NCSC NZ / New Zealand Advisory"
+            ? `${it.affected} — ${it.title || it.summary}`
+            : (it.title || it.summary);
+          const huntLink = it.cve
+            ? (it.tplUrl
+              ? `${window.location.origin}${it.tplUrl}?cve=${encodeURIComponent(it.cve)}`
+              : `${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(it.cve)}`)
+            : "";
+          return [
+            `• ${head} ${tags.length ? `(${tags.join(" · ")})` : ""}`,
+            `  ${desc.slice(0, 175)}${desc.length > 175 ? "..." : ""}`,
+            `  Ref: ${it.url}${huntLink ? ` | Hunt: ${huntLink}` : ""}`
+          ].join("\n");
+        };
+
+        const prio = windowItems.filter((it) => it.infra);
+        const other = windowItems.filter((it) => !it.infra);
+
+        const lines = [
+          `🛡️ Security Threat Summary — Last ${briefHours}h`,
+          `Generated: ${now.toISOString().slice(0, 16).replace("T", " ")}Z (${nzNow} NZT)`
+        ];
+        if (fellBack) {
+          lines.push(`(No brand-new non-browser drops in the last ${briefHours}h — showing top latest alerts)`);
+        }
+        lines.push("");
+
+        if (prio.length > 0) {
+          lines.push(`⭐ Priority Infrastructure (${prio.length})`);
+          prio.slice(0, 6).forEach((it) => lines.push(fmtLine(it)));
+          lines.push("");
+        }
+        if (other.length > 0) {
+          lines.push(`📌 Other Active KEVs / Advisories / Critical CVEs (${Math.min(other.length, 6)})`);
+          other.slice(0, 6).forEach((it) => lines.push(fmtLine(it)));
+          lines.push("");
+        }
+        lines.push(`Full live radar: ${window.location.origin}/`);
+
+        await navigator.clipboard.writeText(lines.join("\n"));
+        const orig = standupCopyBtn.textContent;
+        standupCopyBtn.textContent = `✓ Copied ${briefHours}h Brief!`;
+        setTimeout(() => { standupCopyBtn.textContent = orig; }, 1800);
+      } catch (_) {}
+    });
+  }
+
+  // 16. Inline KQL Variable Quick-Filler on /hunting/ pages (TargetUser + Lookback)
+  if (window.location.pathname.startsWith("/hunting/") && !window.location.pathname.startsWith("/hunting/builder")) {
+    const codeWraps = Array.from(document.querySelectorAll(".code-block-wrap"));
+    const kqlBlocks = codeWraps
+      .map((wrap) => ({ wrap, code: wrap.querySelector("pre code, pre") }))
+      .filter(({ code }) => code && (/let\s+TargetUser\s*=/.test(code.textContent || "") || /let\s+Lookback\s*=\s*\d+d\s*;/.test(code.textContent || "")));
+
+    if (kqlBlocks.length > 0) {
+      const hasTargetUser = kqlBlocks.some(({ code }) => /let\s+TargetUser\s*=/.test(code.textContent || ""));
+      const hasLookback = kqlBlocks.some(({ code }) => /let\s+Lookback\s*=\s*\d+d\s*;/.test(code.textContent || ""));
+      const originals = kqlBlocks.map(({ code }) => code.textContent || "");
+
+      const bar = document.createElement("div");
+      bar.className = "kql-quickfill-bar";
+      bar.innerHTML = `
+        <span class="badge badge-cyan">⚡ QUICK-FILL KQL</span>
+        ${hasTargetUser ? `<input type="text" id="kql-qf-user" class="kql-qf-input mono" placeholder="Enter Display Name, UPN/email, SamAccountName, or ObjectId..." autocomplete="off">` : ""}
+        ${hasLookback ? `<div class="mini-tabs" role="group" aria-label="KQL Lookback">
+          <button type="button" class="mini-tab" data-qf-lb="7d">7d</button>
+          <button type="button" class="mini-tab" data-qf-lb="14d">14d</button>
+          <button type="button" class="mini-tab" data-qf-lb="30d">30d</button>
+          <button type="button" class="mini-tab" data-qf-lb="90d">90d</button>
+        </div>` : ""}
+        <button type="button" id="kql-qf-copy" class="btn-solid" style="padding:0.32rem 0.72rem; font-size:0.78rem;">⎘ Copy Updated KQL</button>
+      `;
+
+      kqlBlocks[0].wrap.parentNode.insertBefore(bar, kqlBlocks[0].wrap);
+
+      let chosenLb = "";
+      const userInput = document.getElementById("kql-qf-user");
+      const applyQuickFill = () => {
+        const uVal = userInput ? userInput.value.trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"') : "";
+        kqlBlocks.forEach(({ code }, idx) => {
+          let txt = originals[idx];
+          if (uVal) {
+            txt = txt.replace(/(let\s+TargetUser\s*=\s*")[^"]*(")/g, `$1${uVal}$2`);
+          }
+          if (chosenLb) {
+            txt = txt.replace(/(let\s+Lookback\s*=\s*)\d+d(\s*;)/g, `$1${chosenLb}$2`);
+          }
+          code.textContent = txt;
+        });
+      };
+
+      if (userInput) userInput.addEventListener("input", applyQuickFill);
+      bar.querySelectorAll("[data-qf-lb]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          bar.querySelectorAll("[data-qf-lb]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          chosenLb = btn.dataset.qfLb;
+          applyQuickFill();
+        });
+      });
+
+      const qfCopy = document.getElementById("kql-qf-copy");
+      if (qfCopy) {
+        qfCopy.addEventListener("click", async () => {
+          applyQuickFill();
+          try {
+            await navigator.clipboard.writeText(kqlBlocks[0].code.textContent || "");
+            const orig = qfCopy.textContent;
+            qfCopy.textContent = "✓ Copied!";
+            setTimeout(() => { qfCopy.textContent = orig; }, 1600);
+          } catch (_) {}
+        });
       }
     }
   }

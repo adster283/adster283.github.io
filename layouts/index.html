@@ -122,12 +122,69 @@
   </div>
 </div>
 
-<!-- Priority Critical Infrastructure Legend Strip -->
-<div class="infra-legend-bar" aria-label="Priority infrastructure highlight legend">
-  <span class="infra-legend-title mono">PRIORITY INFRA:</span>
-  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-net"></span>Net / Edge <span class="metric-dim">(Cisco · Palo Alto · UniFi · Fortinet · Zscaler · Netskope · Ivanti · Citrix · F5)</span></span>
-  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-msft"></span>Microsoft Core <span class="metric-dim">(no Edge)</span></span>
-  <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-virt"></span>Virt / Backup <span class="metric-dim">(VMware · Hyper-V · Veeam)</span></span>
+<!-- Priority Critical Infrastructure Legend Strip + 12h/24h Team Brief -->
+{{ $briefPool := slice }}
+{{ range first 8 $ncscAlerts }}
+  {{ $txt := printf "%s %s %s %s" .vendorProject .product .title .summary }}
+  {{ $inf := partial "match-priority-infra.html" $txt }}
+  {{ $hm := partial "match-hunt-query.html" $txt }}
+  {{ $briefPool = $briefPool | append (dict
+    "kind" "ncsc" "cve" (.cveID | default "") "title" .title "affected" (printf "%s / %s" .vendorProject .product)
+    "summary" (.summary | truncate 180) "url" .url "publishedAt" (.publishedAt | default (printf "%sT12:00:00Z" .date))
+    "date" .date "cvss" "" "epssPct" "" "inKev" false "ransomware" false
+    "infra" (cond $inf.matched $inf.label "") "tplUrl" (cond $hm.matched ($hm.url | relURL) "") "tplLabel" (cond $hm.matched $hm.label "")
+  ) }}
+{{ end }}
+{{ if and $kev $kev.vulnerabilities }}
+  {{ $kevRel := $kev.dateReleased | default "" }}
+  {{ $kevRelDate := cond (ge (len $kevRel) 10) (substr $kevRel 0 10) "" }}
+  {{ range first 20 $kev.vulnerabilities }}
+    {{ $txt := printf "%s %s %s %s" .vendorProject .product .vulnerabilityName .shortDescription }}
+    {{ if not (findRE $browserRe $txt) }}
+      {{ $inf := partial "match-priority-infra.html" $txt }}
+      {{ $hm := partial "match-hunt-query.html" $txt }}
+      {{ $ts := cond (and (ne $kevRel "") (eq .dateAdded $kevRelDate)) $kevRel (printf "%sT12:00:00Z" .dateAdded) }}
+      {{ $briefPool = $briefPool | append (dict
+        "kind" "kev" "cve" .cveID "title" .vulnerabilityName "affected" (printf "%s / %s" .vendorProject .product)
+        "summary" (.shortDescription | truncate 180) "url" (printf "https://nvd.nist.gov/vuln/detail/%s" .cveID)
+        "publishedAt" $ts "date" .dateAdded "due" .dueDate "cvss" "" "epssPct" (.epssPct | default "")
+        "inKev" true "ransomware" (eq .knownRansomwareCampaignUse "Known")
+        "infra" (cond $inf.matched $inf.label "") "tplUrl" (cond $hm.matched ($hm.url | relURL) "") "tplLabel" (cond $hm.matched $hm.label "")
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+{{ if and $crit $crit.cves }}
+  {{ range first 20 $crit.cves }}
+    {{ if not (findRE $browserRe .summary) }}
+      {{ $inf := partial "match-priority-infra.html" .summary }}
+      {{ $hm := partial "match-hunt-query.html" .summary }}
+      {{ $briefPool = $briefPool | append (dict
+        "kind" "cvss" "cve" .cveID "title" "" "affected" ""
+        "summary" (.summary | truncate 180) "url" .url "publishedAt" (.publishedAt | default (printf "%sT12:00:00Z" .date))
+        "date" .date "cvss" (printf "%.1f" .cvssScore) "epssPct" (.epssPct | default "")
+        "inKev" .inKev "ransomware" false
+        "infra" (cond $inf.matched $inf.label "") "tplUrl" (cond $hm.matched ($hm.url | relURL) "") "tplLabel" (cond $hm.matched $hm.label "")
+      ) }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+<div class="infra-legend-bar" aria-label="Priority infrastructure legend and team brief">
+  <div class="infra-legend-items">
+    <span class="infra-legend-title mono">PRIORITY INFRA:</span>
+    <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-net"></span>Net / Edge</span>
+    <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-msft"></span>Microsoft Core</span>
+    <span class="infra-legend-chip"><span class="infra-swatch infra-swatch-virt"></span>Virt / Backup</span>
+  </div>
+  <div class="standup-brief-bar" id="standup-brief-bar" data-items="{{ $briefPool | jsonify }}">
+    <span class="infra-legend-title mono">TEAM BRIEF:</span>
+    <div class="mini-tabs" role="group" aria-label="Threat brief window">
+      <button type="button" class="mini-tab" data-brief-hours="12">12h</button>
+      <button type="button" class="mini-tab active" data-brief-hours="24">24h</button>
+      <button type="button" class="mini-tab" data-brief-hours="48">48h</button>
+    </div>
+    <button type="button" id="standup-brief-copy" class="btn-solid standup-brief-btn" title="Copy concise threat summary for Microsoft Teams / Slack">📋 Copy Summary Brief</button>
+  </div>
 </div>
 
 <!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->
