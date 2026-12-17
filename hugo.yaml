@@ -30,9 +30,12 @@ menus:
     - name: Wiki
       url: /wiki/
       weight: 5
+    - name: Docs
+      url: /docs/
+      weight: 6
     - name: Projects
       url: /projects/
-      weight: 6
+      weight: 7
 
 markup:
   highlight:

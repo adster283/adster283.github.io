@@ -857,6 +857,7 @@
     { type: "TOOL", title: "🧪 SecChef (CyberChef-Lite · Local)", summary: "Base64, PowerShell -enc, SafeLinks unwrap, JWT decode, IOC defang & timestamps", url: "/tools/secchef/", external: false },
     { type: "TOOL", title: ".* Regex & KQL Pattern Tester (Local)", summary: "Live log regex matching, SOC presets & 1-click KQL matches regex escaper", url: "/tools/regex/", external: false },
     { type: "PAGE", title: "🧰 All Analyst Tools", summary: "Browse all local & live SOC utilities", url: "/tools/", external: false },
+    { type: "DOCS", title: "📖 Site Docs & Quick-Start Guide", summary: "2-minute handbook covering every feature, privacy model & shortcut on secnotes", url: "/docs/", external: false },
     { type: "PAGE", title: "🚨 CISA KEV & NCSC NZ Tracker", summary: "Filterable Known Exploited Vulnerabilities with EPSS & 1-click Hunt", url: "/kev/", external: false }
   ];
 

@@ -3,6 +3,7 @@
   {{- $type := "PAGE" -}}
   {{- if eq .Section "guides" -}}{{- $type = "GUIDE" -}}
   {{- else if eq .Section "tools" -}}{{- $type = "TOOL" -}}
+  {{- else if eq .Section "docs" -}}{{- $type = "DOCS" -}}
   {{- else if eq .Section "hunting" -}}
     {{- if eq .Params.queryType "template" -}}{{- $type = "TEMPLATE" -}}{{- else -}}{{- $type = "KQL" -}}{{- end -}}
   {{- else if eq .Section "wiki" -}}{{- $type = "WIKI" -}}

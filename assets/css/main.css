@@ -3725,3 +3725,63 @@ mark.rx-hit {
 [data-theme="light"] .badge-infra-net  { color: #b45309; }
 [data-theme="light"] .badge-infra-msft { color: #1d4ed8; }
 [data-theme="light"] .badge-infra-virt { color: #7e22ce; }
+
+
+/* ==========================================================================
+   Email Analyzer Executive Verdict Banner & Searchable Raw Headers
+   ========================================================================== */
+
+.ea-verdict-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.ea-verdict-left {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.ea-verdict-badge {
+  padding: 0.45rem 0.78rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.verdict-high {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1.5px solid var(--danger);
+}
+
+.verdict-med {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1.5px solid var(--warn);
+}
+
+.verdict-low {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1.5px solid var(--accent);
+}
+
+.ea-raw-summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  user-select: none;
+}
+
+.ea-raw-summary:hover {
+  color: var(--accent);
+}

@@ -5,13 +5,14 @@
       <a href="{{ "/tools/" | relURL }}" class="badge badge-cyan">← All Tools</a>
       <span class="badge badge-accent">🔒 100% IN-BROWSER · NO SERVER UPLOAD</span>
       <a href="{{ "/tools/email-dns/" | relURL }}" class="badge badge-muted">Email DNS Auditor →</a>
+      <a href="{{ "/guides/everything-email/06-manual-email-forensics-raw-eml/" | relURL }}" class="badge badge-muted">Raw .eml Guide ↗</a>
     </div>
     <h1>Email Header &amp; .eml Forensics Analyzer</h1>
-    <p>Paste raw email headers or drop a <code>.eml</code> file to inspect hop-by-hop routing delays, SPF/DKIM/DMARC/ARC results, spoofing &amp; alignment hints, defanged IOCs, and generate a Defender XDR <code>EmailEvents</code> KQL hunt.</p>
+    <p>Drop a raw <code>.eml</code> file or paste RFC 5322 headers for instant risk triage, <strong>Microsoft 365 <code>SCL</code>/<code>CAT</code>/<code>compauth</code> decoding</strong>, hop-by-hop routing delays, MIME attachment inspection, spoofing hints, searchable raw headers, ticket-ready Markdown export, and Defender XDR <code>EmailEvents</code> KQL.</p>
   </div>
 
   <div class="privacy-banner privacy-local">
-    <strong>🔒 Local Processing Only:</strong> Everything you paste or drop stays strictly in your browser memory — zero data is sent to any server unless you explicitly click an outbound lookup button below.
+    <strong>🔒 Local Processing Only:</strong> Everything you paste or drop stays strictly in your browser memory (zero uploads, zero script/HTML execution). Outbound DNS/IP pivot buttons only fire if you explicitly click them.
   </div>
 
   <div class="tool-card-panel">
@@ -25,26 +26,60 @@
 
     <div class="tool-actions-row">
       <button type="button" id="ea-run" class="btn-solid">⚡ Analyze Headers</button>
-      <button type="button" id="ea-sample" class="btn-outline">Load Sample Phish Header</button>
+      <button type="button" id="ea-sample" class="btn-outline">Load Sample M365 Phish .eml</button>
       <button type="button" id="ea-clear" class="btn-outline">Clear</button>
     </div>
   </div>
 
   <div id="ea-results" class="tool-results is-hidden">
-    <!-- Auth & Summary Cards -->
+    <!-- Executive Risk Verdict & Report Export -->
+    <div class="tool-section-card ea-verdict-card" id="ea-verdict-card">
+      <div class="ea-verdict-left">
+        <div id="ea-verdict-pill" class="ea-verdict-badge verdict-high">HIGH RISK</div>
+        <div>
+          <h3 id="ea-verdict-title" style="margin:0;">—</h3>
+          <p id="ea-verdict-sub" class="metric-dim" style="margin:0.2rem 0 0; font-size:0.83rem;"></p>
+        </div>
+      </div>
+      <div class="tool-inline-pivots">
+        <button type="button" id="ea-copy-report" class="btn-solid" style="padding:0.35rem 0.75rem; font-size:0.78rem;">📋 Copy Triage Report (MD)</button>
+        <div id="ea-pivots" class="tool-inline-pivots"></div>
+      </div>
+    </div>
+
+    <!-- Auth, Envelope & Core Headers -->
     <div class="tool-section-card">
       <div class="tool-section-head">
-        <h3>Authentication &amp; Core Headers</h3>
-        <div id="ea-pivots" class="tool-inline-pivots"></div>
+        <h3>Authentication &amp; Core Envelope</h3>
+        <span class="metric-dim mono" style="font-size:0.74rem;">RFC 2047 encoded headers auto-decoded</span>
       </div>
       <div id="ea-auth-badges" class="triage-tag-strip"></div>
       <div id="ea-summary-grid" class="tool-kv-grid"></div>
     </div>
 
+    <!-- Microsoft 365 / Defender Forefront Decoder (auto-shown when M365 headers exist) -->
+    <div class="tool-section-card is-hidden" id="ea-m365-card">
+      <div class="tool-section-head">
+        <h3>Microsoft 365 / Defender Verdict Decoder</h3>
+        <span class="badge badge-cyan">X-Forefront-Antispam-Report · compauth · CrossTenant</span>
+      </div>
+      <div id="ea-m365-badges" class="triage-tag-strip"></div>
+      <div id="ea-m365-grid" class="tool-kv-grid"></div>
+    </div>
+
     <!-- Analyst Hints / Red Flags -->
     <div class="tool-section-card">
-      <h3>Issue Hints &amp; Spoofing Checks</h3>
+      <h3>Forensic Hints &amp; Spoofing Checks</h3>
       <div id="ea-hints" class="hint-list"></div>
+    </div>
+
+    <!-- MIME Attachments & Safe Body Signals -->
+    <div class="tool-section-card is-hidden" id="ea-mime-card">
+      <div class="tool-section-head">
+        <h3>MIME Attachments &amp; Body Obfuscation Signals</h3>
+        <span class="badge badge-muted">Static text scan only — nothing rendered or executed</span>
+      </div>
+      <div id="ea-mime-body"></div>
     </div>
 
     <!-- Received Hop Timeline -->
@@ -70,7 +105,7 @@
     <div class="tool-section-card">
       <div class="tool-section-head">
         <h3>Extracted IOCs (Defanged)</h3>
-        <button type="button" id="ea-copy-iocs" class="btn-outline">⎘ Copy Defanged IOCs</button>
+        <button type="button" id="ea-copy-iocs" class="btn-outline" style="padding:0.3rem 0.68rem; font-size:0.77rem;">⎘ Copy Defanged IOCs</button>
       </div>
       <div id="ea-iocs" class="tool-ioc-grid"></div>
     </div>
@@ -79,10 +114,24 @@
     <div class="tool-section-card">
       <div class="tool-section-head">
         <h3>Defender XDR Email Hunt KQL (<code>EmailEvents</code> + <code>UrlClickEvents</code>)</h3>
-        <button type="button" id="ea-copy-kql" class="btn-solid">⎘ Copy KQL</button>
+        <button type="button" id="ea-copy-kql" class="btn-solid" style="padding:0.3rem 0.72rem; font-size:0.78rem;">⎘ Copy KQL</button>
       </div>
       <pre class="builder-code tool-code-box"><code id="ea-kql"></code></pre>
     </div>
+
+    <!-- Searchable All-Headers Inspector -->
+    <details class="tool-section-card ea-raw-details">
+      <summary class="ea-raw-summary">🔎 Inspect All Parsed Headers (<span id="ea-hdr-count">0</span> headers)</summary>
+      <div style="margin-top:0.75rem;">
+        <input type="search" id="ea-hdr-filter" class="filter-input" placeholder="Filter headers by name or value (e.g. X-MS, DKIM, ARC, Received)..." style="margin-bottom:0.65rem;">
+        <div class="kev-table-wrap">
+          <table class="kev-table">
+            <thead><tr><th style="width:220px;">Header</th><th>Value</th></tr></thead>
+            <tbody id="ea-raw-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
   </div>
 </div>
 

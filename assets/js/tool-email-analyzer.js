@@ -7,30 +7,114 @@
 
   const escKql = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const uniq = (arr) => Array.from(new Set((arr || []).filter(Boolean)));
-  const defang = (s) => String(s || "").replace(/^https?:\/\//i, (m) => m.toLowerCase().startsWith("https") ? "hxxps://" : "hxxp://").replace(/\./g, "[.]");
+  const defang = (s) =>
+    String(s || "")
+      .replace(/^https?:\/\//i, (m) => (m.toLowerCase().startsWith("https") ? "hxxps://" : "hxxp://"))
+      .replace(/\./g, "[.]");
 
   const SAMPLE_HEADER = `Return-Path: <bounce-9841@xn--microsft-login-8kb.xyz>
 Delivered-To: analyst@company.co.nz
-Received: from mail-outbound.company.co.nz (10.0.1.5) by mx1.company.co.nz with ESMTPS (TLS1.3); Thu, 17 Dec 2026 17:14:22 +0000
-Received: from relay-04.cheapvps-host.ru ([185.220.101.45]) by mail-outbound.company.co.nz with SMTP; Thu, 17 Dec 2026 17:06:10 +0000
-Authentication-Results: mx1.company.co.nz;
-    spf=softfail (domain of transitioning bounce-9841@xn--microsft-login-8kb.xyz does not designate 185.220.101.45 as permitted sender) smtp.mailfrom=xn--microsft-login-8kb.xyz;
-    dkim=fail reason="signature verification failed" header.d=microsoft.com;
-    dmarc=fail (p=REJECT sp=REJECT dis=QUARANTINE) header.from=microsoft.com
+Received: from SY4PR01MB8122.ausprd01.prod.outlook.com (10.255.12.14) by mx1.company.co.nz with ESMTPS (TLS1.3); Thu, 17 Dec 2026 17:14:22 +0000
+Received: from relay-04.cheapvps-host.ru ([185.220.101.45]) by SY4PR01MB8122.ausprd01.prod.outlook.com with SMTP; Thu, 17 Dec 2026 17:06:10 +0000
+Authentication-Results: spf=softfail (sender IP is 185.220.101.45) smtp.mailfrom=xn--microsft-login-8kb.xyz;
+    dkim=fail (signature did not verify) header.d=microsoft.com;
+    dmarc=fail action=quarantine header.from=microsoft.com;
+    compauth=fail reason=001
+X-Forefront-Antispam-Report: CIP:185.220.101.45;CTRY:RU;LANG:en;SCL:5;SRV:;IPV:NLI;SFV:SPM;H:relay-04.cheapvps-host.ru;PTR:unknown;CAT:PHSH;SFS:(13230040);DIR:INB;
+X-Microsoft-Antispam: BCL:2;ARA:13230040;
+X-MS-Exchange-CrossTenant-Id: 72f988bf-86f1-41af-91ab-2d7cd011db47
 From: "=?UTF-8?B?TWljcm9zb2Z0IDM2NSBTZWN1cml0eQ==?=" <security-alerts@microsoft.com>
 Reply-To: urgent-verify@support-desk-auth.top
 To: analyst@company.co.nz
-Subject: Urgent: Password Expiry Notice — Action Required
+Subject: =?UTF-8?B?VXJnZW50OiBQYXNzd29yZCBFeHBpcnkgTm90aWNlIOKAlCBBY3Rpb24gUmVxdWlyZWQ=?=
 Date: Thu, 17 Dec 2026 17:05:55 +0000
 Message-ID: <20261217170555.9841@cheapvps-host.ru>
 X-Originating-IP: [185.220.101.45]
 X-Mailer: PHPMailer 6.5.0
+Content-Type: multipart/mixed; boundary="BOUNDARY123"
 
-Please verify your account immediately:
-https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m365.top%2Fauth%3Fuser%3Danalyst&data=05`;
+--BOUNDARY123
+Content-Type: text/html; charset="utf-8"
+
+<p>Please verify your account immediately:</p>
+<a href="https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m365.top%2Fauth%3Fuser%3Danalyst&data=05">Verify Now</a>
+<div style="display:none">benign text padding</div>
+
+--BOUNDARY123
+Content-Type: text/html; name="VoiceMail_Secure_Login.html"
+Content-Disposition: attachment; filename="VoiceMail_Secure_Login.html"
+
+<svg onload="eval(atob('YWxlcnQoMSk='))"></svg>
+--BOUNDARY123--`;
+
+  const HIGH_RISK_EXT_RE = /\.(?:html?|svg|iso|img|vhd|vhdx|lnk|zip|rar|7z|cab|js|jse|vbs|vbe|wsf|ps1|bat|cmd|exe|dll|scr|msi|hta|xlsm|xlsb|docm|pptm|one|jar|chm)$/i;
+
+  const SFV_MAP = {
+    SPM: "Marked as Spam by EOP filter",
+    NSPM: "Not Spam (passed filter)",
+    SKS: "Marked Spam prior to processing (transport rule)",
+    SKB: "Blocked by tenant block list",
+    SFE: "Allowed by Safe Senders list",
+    SKA: "Allowed by tenant allow list (bypassed filter)",
+    SKN: "Marked non-spam prior to processing (transport rule)"
+  };
+
+  const CAT_MAP = {
+    HPHSH: "High-Confidence Phishing",
+    PHSH: "Phishing",
+    MALW: "Malware",
+    SPM: "Spam",
+    HSPM: "High-Confidence Spam",
+    BULK: "Bulk Mail",
+    SPOOF: "Spoofing",
+    NONE: "None (Clean)"
+  };
+
+  const COMPAUTH_REASONS = {
+    "000": "Failed implicit/explicit email auth (high spoof risk)",
+    "001": "Explicit DMARC/SPF/DKIM failure",
+    "100": "Passed implicit/explicit auth",
+    "109": "Passed via ARC / trusted forwarding",
+    "130": "Passed via intra-org / trusted relay",
+    "601": "Softpass (failed explicit auth, weak heuristics)",
+    "700": "Softpass (unauthenticated sender)"
+  };
 
   let lastKql = "";
   let lastDefangedText = "";
+  let lastMarkdownReport = "";
+  let lastFileMeta = "";
+  let allParsedHeaders = [];
+
+  // RFC 2047 decoder (=?UTF-8?B?...?= and =?UTF-8?Q?...?=)
+  const decodeRfc2047 = (str) => {
+    if (!str || !/=\?[^?]+\?[BQ]\?/i.test(str)) return str;
+    return String(str).replace(/=\?([^?]+)\?([BQ])\?([^?]*)\?=/gi, (full, charset, enc, data) => {
+      try {
+        let bytes;
+        if (enc.toUpperCase() === "B") {
+          const bin = atob(data.replace(/\s+/g, ""));
+          bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        } else {
+          const q = data.replace(/_/g, " ");
+          const arr = [];
+          for (let i = 0; i < q.length; i++) {
+            if (q[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(q.slice(i + 1, i + 3))) {
+              arr.push(parseInt(q.slice(i + 1, i + 3), 16));
+              i += 2;
+            } else {
+              arr.push(q.charCodeAt(i));
+            }
+          }
+          bytes = new Uint8Array(arr);
+        }
+        return new TextDecoder(charset.toLowerCase(), { fatal: false }).decode(bytes);
+      } catch (_) {
+        return full;
+      }
+    });
+  };
 
   const extractEmail = (val) => {
     const m = String(val || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,63}/i);
@@ -41,10 +125,11 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
   const unwrapSafeLink = (u) => {
     try {
       if (/safelinks\.protection\.outlook\.com/i.test(u)) {
-        const parsed = new URL(u);
-        const target = parsed.searchParams.get("url");
+        const target = new URL(u).searchParams.get("url");
         if (target) return decodeURIComponent(target);
       }
+      const pp3 = u.match(/urldefense(?:\.proofpoint)?\.com\/v3\/__(.+?)__;/i);
+      if (pp3) return pp3[1];
     } catch (_) {}
     return u;
   };
@@ -81,9 +166,65 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
   };
 
   const parseAuthVerdict = (authHeader, proto) => {
-    const re = new RegExp(`\\b${proto}\\s*=\\s*(pass|fail|softfail|neutral|none|temperror|permerror|bestguesspass)`, "i");
+    const re = new RegExp(`\\b${proto}\\s*=\\s*(pass|fail|softfail|softpass|neutral|none|temperror|permerror|bestguesspass)`, "i");
     const m = String(authHeader || "").match(re);
     return m ? m[1].toLowerCase() : "missing";
+  };
+
+  const parseM365Headers = (byName, authJoined) => {
+    const forefront = (byName["x-forefront-antispam-report"] || []).join(";");
+    const msAntispam = (byName["x-microsoft-antispam"] || []).join(";");
+    const tenantId = (byName["x-ms-exchange-crosstenant-id"] || [])[0] || "";
+    const compMatch = authJoined.match(/\bcompauth\s*=\s*(pass|fail|softpass|none)(?:\s+reason=(\d+))?/i);
+
+    if (!forefront && !msAntispam && !tenantId && !compMatch) return null;
+
+    const kv = {};
+    `${forefront};${msAntispam}`.split(";").forEach((pair) => {
+      const idx = pair.indexOf(":");
+      if (idx > 0) {
+        const k = pair.slice(0, idx).trim().toUpperCase();
+        const v = pair.slice(idx + 1).trim();
+        if (k && v) kv[k] = v;
+      }
+    });
+
+    return {
+      scl: kv.SCL ?? "",
+      bcl: kv.BCL ?? "",
+      sfv: kv.SFV ?? "",
+      cat: kv.CAT ?? "",
+      cip: kv.CIP ?? "",
+      ctry: kv.CTRY ?? "",
+      ptr: kv.PTR ?? "",
+      helo: kv.H ?? "",
+      compauth: compMatch ? compMatch[1].toLowerCase() : "",
+      compReason: compMatch && compMatch[2] ? compMatch[2] : "",
+      tenantId
+    };
+  };
+
+  const scanMimeAndBody = (bodyPart) => {
+    if (!bodyPart) return { attachments: [], signals: [] };
+    const attachments = [];
+    const seen = new Set();
+    const fnRe = /(?:filename|name)\s*=\s*(?:"([^"]+)"|([^\s;]+))/gi;
+    let m;
+    while ((m = fnRe.exec(bodyPart)) !== null) {
+      const fn = decodeRfc2047((m[1] || m[2] || "").trim());
+      if (fn && !seen.has(fn.toLowerCase())) {
+        seen.add(fn.toLowerCase());
+        attachments.push({ name: fn, highRisk: HIGH_RISK_EXT_RE.test(fn) });
+      }
+    }
+
+    const signals = [];
+    if (/<svg\b/i.test(bodyPart)) signals.push("Embedded <svg> markup detected (common in HTML/SVG smuggling)");
+    if (/\b(?:eval|atob|fromCharCode|document\.write)\s*\(/i.test(bodyPart)) signals.push("JavaScript obfuscation primitives (eval/atob/fromCharCode) detected in body/attachment");
+    if (/display\s*:\s*none|font-size\s*:\s*0|opacity\s*:\s*0/i.test(bodyPart)) signals.push("Hidden CSS text (display:none / font-size:0) detected — often used to poison spam filters");
+    if (/data:text\/html;base64|data:image\/svg\+xml;base64/i.test(bodyPart)) signals.push("Base64 data URI (HTML/SVG smuggling indicator) detected");
+
+    return { attachments, signals };
   };
 
   const parseHops = (receivedList) => {
@@ -123,25 +264,42 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
     return `+${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
   };
 
+  const renderRawHeadersTable = (filterText = "") => {
+    const tbody = $("ea-raw-tbody");
+    if (!tbody) return;
+    const q = filterText.trim().toLowerCase();
+    const rows = q
+      ? allParsedHeaders.filter((h) => h.key.includes(q) || h.val.toLowerCase().includes(q))
+      : allParsedHeaders;
+    tbody.innerHTML = rows.length
+      ? rows.map((h) => `<tr><td class="mono" style="font-size:0.76rem; color:var(--cyan);">${esc(h.name)}</td><td class="mono" style="font-size:0.75rem; word-break:break-word;">${esc(h.val)}</td></tr>`).join("")
+      : `<tr><td colspan="2" class="metric-dim">No headers match "${esc(filterText)}".</td></tr>`;
+  };
+
   const analyze = () => {
     const raw = $("ea-input").value.trim();
     if (!raw) return;
 
-    const { byName, bodyPart } = parseHeaders(raw);
-    const get1 = (k) => (byName[k] && byName[k][0]) || "";
+    const { headers, byName, bodyPart } = parseHeaders(raw);
+    allParsedHeaders = headers;
+    $("ea-hdr-count").textContent = String(headers.length);
+    renderRawHeadersTable($("ea-hdr-filter") ? $("ea-hdr-filter").value : "");
 
+    const get1 = (k) => (byName[k] && byName[k][0]) || "";
     const fromRaw = get1("from");
+    const fromDecoded = decodeRfc2047(fromRaw);
     const replyRaw = get1("reply-to");
     const rpRaw = get1("return-path");
     const toRaw = get1("to");
-    const subject = get1("subject");
+    const subjectRaw = get1("subject");
+    const subject = decodeRfc2047(subjectRaw);
     const dateHdr = get1("date");
     const msgId = get1("message-id");
     const xMailer = get1("x-mailer") || get1("user-agent");
     const xOrigIp = get1("x-originating-ip");
     const authJoined = [...(byName["authentication-results"] || []), ...(byName["arc-authentication-results"] || []), ...(byName["received-spf"] || [])].join(" ; ");
 
-    const fromEmail = extractEmail(fromRaw);
+    const fromEmail = extractEmail(fromDecoded || fromRaw);
     const replyEmail = extractEmail(replyRaw);
     const rpEmail = extractEmail(rpRaw);
     const fromDom = domainOf(fromEmail);
@@ -153,53 +311,100 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
     const dmarc = parseAuthVerdict(authJoined, "dmarc");
     const arc = parseAuthVerdict(authJoined, "arc");
 
+    const m365 = parseM365Headers(byName, authJoined);
+    const mime = scanMimeAndBody(bodyPart);
     const hops = parseHops(byName["received"] || []);
 
-    // Extract IPs, URLs, domains
-    const allIps = uniq((raw.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g) || []))
+    const allIps = uniq(raw.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g) || [])
       .filter((ip) => !/^(10\.|127\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip));
     const rawUrls = uniq((raw.match(/https?:\/\/[^\s"'<>)\]]+/gi) || []).map(unwrapSafeLink));
     const urlDomains = rawUrls.map((u) => { try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ""; } }).filter(Boolean);
     const domains = uniq([fromDom, replyDom, rpDom, ...urlDomains]);
-    const origIp = (xOrigIp.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/) || [])[0] || allIps[allIps.length - 1] || allIps[0] || "";
+    const origIp = (m365 && m365.cip) || (xOrigIp.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/) || [])[0] || allIps[allIps.length - 1] || allIps[0] || "";
 
-    // Build Analyst Hints
+    // Risk scoring & forensic hints
+    let riskPoints = 0;
     const hints = [];
-    const addHint = (level, title, detail) => hints.push({ level, title, detail });
+    const addHint = (level, title, detail, pts = 0) => {
+      riskPoints += pts;
+      hints.push({ level, title, detail });
+    };
 
-    if (dmarc === "fail") addHint("danger", "DMARC Failed", "Message failed DMARC alignment/enforcement — strong spoofing or unauthorized sender indicator.");
-    else if (dmarc === "pass") addHint("ok", "DMARC Passed", "Header From aligned with passing SPF or DKIM.");
-    else addHint("warn", "No DMARC Verdict Found", "Authentication-Results did not include a DMARC result.");
+    if (dmarc === "fail") addHint("danger", "DMARC Failed", "Message failed DMARC alignment/enforcement — strong spoofing or unauthorized sender indicator.", 30);
+    else if (dmarc === "pass") addHint("ok", "DMARC Passed", "Visible From domain aligned with passing SPF or DKIM.", 0);
+    else addHint("warn", "No DMARC Verdict Found", "Authentication-Results did not include a DMARC result.", 10);
 
-    if (spf === "fail" || spf === "softfail") addHint("danger", `SPF ${spf.toUpperCase()}`, "Sending IP is not authorized by the Return-Path domain's SPF record.");
-    else if (spf === "pass") addHint("ok", "SPF Passed", "Sending server IP authorized by envelope domain's SPF.");
+    if (spf === "fail" || spf === "softfail") addHint("danger", `SPF ${spf.toUpperCase()}`, "Sending IP is not authorized by the Return-Path domain's SPF record.", 20);
+    else if (spf === "pass") addHint("ok", "SPF Passed", "Sending IP authorized by envelope domain's SPF.", 0);
 
-    if (dkim === "fail") addHint("danger", "DKIM Signature Failed", "Message body/headers may have been altered in transit or forged.");
-    else if (dkim === "missing" || dkim === "none") addHint("warn", "No Passing DKIM Signature", "Unsigned messages are higher risk for spoofing.");
+    if (dkim === "fail") addHint("danger", "DKIM Signature Failed", "Signature failed verification — message may have been altered or forged.", 20);
+    else if (dkim === "missing" || dkim === "none") addHint("warn", "No Passing DKIM Signature", "Unsigned emails carry higher impersonation risk.", 8);
+
+    if (m365) {
+      const sclNum = parseInt(m365.scl, 10);
+      if (m365.cat === "HPHSH" || m365.cat === "PHSH" || m365.cat === "MALW") {
+        addHint("danger", `Microsoft 365 Flagged: ${CAT_MAP[m365.cat] || m365.cat} (SCL ${m365.scl || "?"})`, `Defender/EOP classified this message as ${CAT_MAP[m365.cat] || m365.cat}.`, 30);
+      } else if (!Number.isNaN(sclNum) && sclNum >= 5) {
+        addHint("warn", `Elevated M365 Spam Confidence (SCL ${sclNum})`, "EOP assigned a spam/high-confidence spam score.", 15);
+      }
+      if (m365.compauth === "fail") {
+        addHint("danger", `M365 Composite Auth Failed (reason=${m365.compReason || "?"})`, COMPAUTH_REASONS[m365.compReason] || "Composite authentication failed in Exchange Online.", 20);
+      }
+      if (m365.sfv === "SKA" || m365.sfv === "SFE") {
+        addHint("warn", `Filter Bypass Observed (SFV:${m365.sfv})`, `${SFV_MAP[m365.sfv]} — verify this wasn't an overly broad allow rule.`, 10);
+      }
+    }
 
     if (fromDom && rpDom && fromDom !== rpDom) {
-      addHint("warn", `From vs Return-Path Mismatch (${fromDom} ≠ ${rpDom})`, "Envelope sender differs from visible From domain. Common in spoofing or unaligned bulk mailers.");
+      addHint("warn", `From vs Return-Path Mismatch (${fromDom} ≠ ${rpDom})`, "Envelope sender differs from visible From domain.", 12);
     }
     if (fromDom && replyDom && fromDom !== replyDom) {
-      addHint("danger", `Reply-To Hijack / Mismatch (${fromDom} → ${replyDom})`, "Replies are redirected to a different domain — classic BEC / credential phishing pattern.");
+      addHint("danger", `Reply-To Hijack / Mismatch (${fromDom} → ${replyDom})`, "Replies redirect to an external domain — classic BEC / credential phishing indicator.", 25);
     }
     if (/xn--/i.test(`${fromDom} ${rpDom} ${replyDom} ${rawUrls.join(" ")}`)) {
-      addHint("danger", "Punycode (IDN Homoglyph) Domain Detected", "Contains an 'xn--' internationalized domain that may visually impersonate a trusted brand.");
+      addHint("danger", "Punycode (IDN Homoglyph) Domain Detected", "Contains an 'xn--' internationalized domain that may visually spoof a legitimate brand.", 25);
     }
     if (/=\?[^?]+\?[BQ]\?/i.test(fromRaw)) {
-      addHint("warn", "RFC 2047 Encoded Display Name", "From display name uses Base64/Quoted-Printable encoding (sometimes used to obfuscate lookalike characters).");
+      addHint("warn", "RFC 2047 Encoded From Display Name", `Decoded as: ${fromDecoded}`, 8);
+    }
+    const riskyAtts = mime.attachments.filter((a) => a.highRisk);
+    if (riskyAtts.length > 0) {
+      addHint("danger", `High-Risk Attachment(s): ${riskyAtts.map((a) => a.name).join(", ")}`, "HTML/SVG/archive/script attachment extensions are frequently used for phishing smuggling or payload delivery.", 25);
+    }
+    if (mime.signals.length > 0) {
+      addHint("danger", `Suspicious Body Markup (${mime.signals.length} indicator${mime.signals.length === 1 ? "" : "s"})`, mime.signals.join(" · "), 15);
     }
     if (hops.some((h) => h.delaySec !== null && h.delaySec > 300)) {
-      addHint("warn", "Unusual Relay Delay (> 5 min)", "One or more mail hops took over 5 minutes — check the timeline below for greylisting, queueing, or suspicious relays.");
+      addHint("warn", "Unusual Relay Delay (> 5 min)", "At least one hop exceeded 5 minutes — check the routing timeline for queueing or suspicious relays.", 5);
     }
     if (hops.some((h) => !h.hasTls && h.proto !== "—")) {
-      addHint("warn", "Unencrypted SMTP Hop Observed", "At least one Received hop did not report ESMTPS/TLS encryption.");
+      addHint("warn", "Unencrypted SMTP Hop Observed", "At least one Received hop did not report ESMTPS/TLS encryption.", 5);
     }
     if (xMailer && /(phpmailer|python|curl|king phisher|gophish|swaks)/i.test(xMailer)) {
-      addHint("danger", `Suspicious Mailer Header (${xMailer})`, "Commonly associated with scripted bulk/phishing senders.");
+      addHint("danger", `Scripted / Bulk Mailer (${xMailer})`, "Commonly associated with automated phishing kits.", 15);
     }
 
-    // Render Auth Badges
+    // Render Executive Verdict Card
+    const dangerCount = hints.filter((h) => h.level === "danger").length;
+    const warnCount = hints.filter((h) => h.level === "warn").length;
+    let verdictText = "LOW RISK";
+    let verdictCls = "verdict-low";
+    let verdictHeadline = "Authentication aligned with no high-risk spoofing indicators";
+    if (riskPoints >= 45 || dangerCount >= 2) {
+      verdictText = "HIGH RISK";
+      verdictCls = "verdict-high";
+      verdictHeadline = `${dangerCount} critical indicator(s) & ${warnCount} warning(s) — likely spoofing or phishing`;
+    } else if (riskPoints >= 18 || dangerCount === 1 || warnCount >= 2) {
+      verdictText = "SUSPICIOUS";
+      verdictCls = "verdict-med";
+      verdictHeadline = `${dangerCount} critical indicator(s) & ${warnCount} warning(s) — manual verification recommended`;
+    }
+    $("ea-verdict-pill").textContent = verdictText;
+    $("ea-verdict-pill").className = `ea-verdict-badge ${verdictCls}`;
+    $("ea-verdict-title").textContent = verdictHeadline;
+    $("ea-verdict-sub").textContent = `From: ${fromEmail || "unknown"} · Subject: ${subject ? subject.slice(0, 80) : "(no subject)"} · ${hops.length} hops · ${allIps.length} public IPs · ${rawUrls.length} URLs`;
+
+    // Auth Badges
     const verdictBadge = (label, v) => {
       const cls = v === "pass" ? "badge-accent" : (v === "fail" || v === "softfail") ? "badge-danger" : "badge-warn";
       return `<span class="badge ${cls}">${label}: ${esc(v.toUpperCase())}</span>`;
@@ -210,23 +415,24 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
       verdictBadge("DMARC", dmarc),
       arc !== "missing" ? verdictBadge("ARC", arc) : "",
       `<span class="badge badge-muted">${hops.length} Hops</span>`,
+      `<span class="badge badge-muted">${mime.attachments.length} Attachments</span>`,
       `<span class="badge badge-muted">${allIps.length} Public IPs</span>`,
       `<span class="badge badge-muted">${rawUrls.length} URLs</span>`
     ].join("");
 
-    // Render explicit opt-in pivot buttons (discloses network lookup)
+    // Opt-in Live Lookup Pivots
     const pivotHtml = [];
     if (fromDom) {
-      pivotHtml.push(`<a class="mini-tab" href="/tools/email-dns/?domain=${encodeURIComponent(fromDom)}" title="Opens live DNS audit (sends domain to 1.1.1.1)">🌐 Audit DNS: ${esc(fromDom)} ↗</a>`);
+      pivotHtml.push(`<a class="mini-tab" href="/tools/email-dns/?domain=${encodeURIComponent(fromDom)}" title="Opt-in live lookup: sends domain to 1.1.1.1">🌐 Audit DNS: ${esc(fromDom)} ↗</a>`);
     }
     if (origIp) {
-      pivotHtml.push(`<a class="mini-tab" href="/tools/ip-domain/?q=${encodeURIComponent(origIp)}" title="Opens live IP triage (sends IP to Worker)">🌐 Triage IP: ${esc(origIp)} ↗</a>`);
+      pivotHtml.push(`<a class="mini-tab" href="/tools/ip-domain/?q=${encodeURIComponent(origIp)}" title="Opt-in live lookup: sends IP to Worker">🌐 Triage IP: ${esc(origIp)} ↗</a>`);
     }
     $("ea-pivots").innerHTML = pivotHtml.join("");
 
-    // Summary KV grid
+    // Core Envelope KV grid
     const kv = [
-      ["From", fromRaw || "—"],
+      ["From (Decoded)", fromDecoded || "—"],
       ["Return-Path", rpRaw || "—"],
       ["Reply-To", replyRaw || "—"],
       ["To", toRaw || "—"],
@@ -240,13 +446,61 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
       `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono">${esc(v)}</span></div>`
     ).join("");
 
+    // M365 Decoder Card
+    const m365Card = $("ea-m365-card");
+    if (m365) {
+      m365Card.classList.remove("is-hidden");
+      const mBadges = [];
+      if (m365.scl !== "") {
+        const s = parseInt(m365.scl, 10);
+        mBadges.push(`<span class="badge ${s >= 5 ? "badge-danger" : s <= 1 ? "badge-accent" : "badge-warn"}">SCL: ${esc(m365.scl)}</span>`);
+      }
+      if (m365.cat) mBadges.push(`<span class="badge ${/PHSH|MALW|SPOOF/i.test(m365.cat) ? "badge-danger" : m365.cat === "NONE" ? "badge-accent" : "badge-warn"}">CAT: ${esc(m365.cat)} (${esc(CAT_MAP[m365.cat] || m365.cat)})</span>`);
+      if (m365.sfv) mBadges.push(`<span class="badge badge-cyan">SFV: ${esc(m365.sfv)}</span>`);
+      if (m365.bcl !== "") mBadges.push(`<span class="badge badge-muted">BCL: ${esc(m365.bcl)}</span>`);
+      if (m365.compauth) mBadges.push(`<span class="badge ${m365.compauth === "pass" ? "badge-accent" : m365.compauth === "fail" ? "badge-danger" : "badge-warn"}">compauth: ${esc(m365.compauth)}${m365.compReason ? ` (${esc(m365.compReason)})` : ""}</span>`);
+      if (m365.ctry) mBadges.push(`<span class="badge badge-cyan">Country: ${esc(m365.ctry)}</span>`);
+      $("ea-m365-badges").innerHTML = mBadges.join("");
+
+      const mRows = [
+        ["Connecting IP (CIP)", m365.cip || "—"],
+        ["Country (CTRY)", m365.ctry || "—"],
+        ["Filter Verdict (SFV)", m365.sfv ? `${m365.sfv} — ${SFV_MAP[m365.sfv] || "See M365 docs"}` : "—"],
+        ["Category (CAT)", m365.cat ? `${m365.cat} — ${CAT_MAP[m365.cat] || m365.cat}` : "—"],
+        ["compauth Reason", m365.compReason ? `${m365.compReason} — ${COMPAUTH_REASONS[m365.compReason] || "See M365 Guide Ch. 04"}` : "—"],
+        ["HELO / PTR", [m365.helo, m365.ptr].filter(Boolean).join(" · ") || "—"],
+        ["Sending Entra Tenant ID", m365.tenantId || "—"]
+      ].filter(([, v]) => v && v !== "—");
+      $("ea-m365-grid").innerHTML = mRows.map(([k, v]) =>
+        `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono">${esc(v)}</span></div>`
+      ).join("");
+    } else {
+      m365Card.classList.add("is-hidden");
+    }
+
     // Hints
     $("ea-hints").innerHTML = hints.map((h) => {
       const icon = h.level === "danger" ? "🔴" : h.level === "warn" ? "⚠" : "✓";
       return `<div class="hint-item hint-${h.level}"><strong>${icon} ${esc(h.title)}</strong><span>${esc(h.detail)}</span></div>`;
     }).join("");
 
-    // Hops table
+    // MIME Attachments & Body Signals
+    const mimeCard = $("ea-mime-card");
+    if (mime.attachments.length > 0 || mime.signals.length > 0) {
+      mimeCard.classList.remove("is-hidden");
+      const parts = [];
+      if (mime.attachments.length > 0) {
+        parts.push(`<div class="triage-tag-strip" style="margin-bottom:0.6rem;">${mime.attachments.map((a) => `<span class="badge ${a.highRisk ? "badge-danger" : "badge-muted"}">${a.highRisk ? "⚠ " : "📎 "}${esc(a.name)}</span>`).join("")}</div>`);
+      }
+      if (mime.signals.length > 0) {
+        parts.push(`<div class="hint-list">${mime.signals.map((s) => `<div class="hint-item hint-warn"><strong>⚠ Body Signal</strong><span>${esc(s)}</span></div>`).join("")}</div>`);
+      }
+      $("ea-mime-body").innerHTML = parts.join("");
+    } else {
+      mimeCard.classList.add("is-hidden");
+    }
+
+    // Hops Table
     $("ea-hops-body").innerHTML = hops.length
       ? hops.map((h, i) => `<tr>
           <td class="mono">${i + 1}</td>
@@ -271,6 +525,24 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
       `<div class="tool-ioc-col"><h4>${title} (${items.length})</h4>${items.length ? `<pre class="tool-mini-pre">${esc(items.join("\n"))}</pre>` : `<div class="metric-dim mono">None detected</div>`}</div>`;
     $("ea-iocs").innerHTML = iocListHtml("Public IPs", defIps) + iocListHtml("Domains", defDoms) + iocListHtml("URLs (SafeLinks unwrapped)", defUrls);
 
+    // Ticket-ready Markdown Triage Report
+    lastMarkdownReport = [
+      `## Email Forensics Triage Summary — ${verdictText}`,
+      lastFileMeta ? `- **File:** ${lastFileMeta}` : "",
+      `- **From:** \`${fromDecoded || "—"}\``,
+      `- **Return-Path:** \`${rpRaw || "—"}\``,
+      replyRaw ? `- **Reply-To:** \`${replyRaw}\`` : "",
+      `- **Subject:** ${subject || "—"}`,
+      `- **Originating IP:** \`${origIp ? defang(origIp) : "—"}\``,
+      `- **Auth:** SPF=\`${spf.toUpperCase()}\` | DKIM=\`${dkim.toUpperCase()}\` | DMARC=\`${dmarc.toUpperCase()}\`${m365 ? ` | M365 SCL=\`${m365.scl || "—"}\` CAT=\`${m365.cat || "—"}\` compauth=\`${m365.compauth || "—"}\`` : ""}`,
+      mime.attachments.length ? `- **Attachments:** ${mime.attachments.map((a) => `\`${a.name}\`${a.highRisk ? " (HIGH RISK)" : ""}`).join(", ")}` : "",
+      ``,
+      `### Key Findings`,
+      ...hints.filter((h) => h.level !== "ok").map((h) => `- **[${h.level.toUpperCase()}]** ${h.title}: ${h.detail}`),
+      ``,
+      lastDefangedText ? `### Defanged IOCs\n\`\`\`text\n${lastDefangedText}\n\`\`\`` : ""
+    ].filter(Boolean).join("\n");
+
     // Defender XDR EmailEvents + UrlClickEvents KQL
     const conds = [];
     if (fromEmail) conds.push(`SenderFromAddress =~ "${escKql(fromEmail)}"`);
@@ -281,7 +553,7 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
     if (conds.length === 0) conds.push(`DeliveryAction != "Blocked"`);
 
     const kqlLines = [
-      `// Defender XDR Email & Click Hunt (generated locally in-browser)`,
+      `// Defender XDR Email, Attachment & Click Hunt (generated locally in-browser)`,
       `let Lookback = 14d;`,
       `let TargetEmails = EmailEvents`,
       `    | where Timestamp > ago(Lookback)`,
@@ -297,8 +569,12 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
     ];
     if (rawUrls.length > 0) {
       kqlLines.push(``);
-      kqlLines.push(`// Optional: Direct URL click hunt across all recipients`);
+      kqlLines.push(`// Optional: Direct URL click sweep across all users`);
       kqlLines.push(`// UrlClickEvents | where Timestamp > ago(Lookback) | where Url has_any (${rawUrls.slice(0, 8).map((u) => `"${escKql(u)}"`).join(", ")})`);
+    }
+    if (mime.attachments.length > 0) {
+      kqlLines.push(`// Optional: Attachment sweep`);
+      kqlLines.push(`// EmailAttachmentInfo | where Timestamp > ago(Lookback) | where FileName has_any (${mime.attachments.slice(0, 6).map((a) => `"${escKql(a.name)}"`).join(", ")})`);
     }
     lastKql = kqlLines.join("\n");
     $("ea-kql").textContent = lastKql;
@@ -315,7 +591,8 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
       const digest = await crypto.subtle.digest("SHA-256", buf);
       sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
     } catch (_) {}
-    $("ea-file-meta").textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)${sha256 ? ` · SHA256: ${sha256}` : ""}`;
+    lastFileMeta = `${file.name} (${(file.size / 1024).toFixed(1)} KB)${sha256 ? ` · SHA256: ${sha256}` : ""}`;
+    $("ea-file-meta").textContent = lastFileMeta;
     $("ea-input").value = text;
     analyze();
   };
@@ -332,33 +609,37 @@ https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Flogin-verify-m
     if (e.dataTransfer.files[0]) loadLocalFile(e.dataTransfer.files[0]);
   });
 
+  if ($("ea-hdr-filter")) {
+    $("ea-hdr-filter").addEventListener("input", (e) => renderRawHeadersTable(e.target.value));
+  }
+
   $("ea-run").addEventListener("click", analyze);
   $("ea-sample").addEventListener("click", () => {
     $("ea-input").value = SAMPLE_HEADER;
-    $("ea-file-meta").textContent = "Sample phishing header loaded locally";
+    lastFileMeta = "Sample M365 Phish .eml (local demo)";
+    $("ea-file-meta").textContent = lastFileMeta;
     analyze();
   });
   $("ea-clear").addEventListener("click", () => {
     $("ea-input").value = "";
+    lastFileMeta = "";
     $("ea-file-meta").textContent = "";
     $("ea-results").classList.add("is-hidden");
   });
-  $("ea-copy-kql").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(lastKql);
-      const b = $("ea-copy-kql");
-      const orig = b.textContent;
-      b.textContent = "✓ Copied!";
-      setTimeout(() => { b.textContent = orig; }, 1600);
-    } catch (_) {}
-  });
-  $("ea-copy-iocs").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(lastDefangedText || "None");
-      const b = $("ea-copy-iocs");
-      const orig = b.textContent;
-      b.textContent = "✓ Copied!";
-      setTimeout(() => { b.textContent = orig; }, 1600);
-    } catch (_) {}
-  });
+
+  const wireCopy = (id, getText) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(getText());
+        const orig = btn.textContent;
+        btn.textContent = "✓ Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      } catch (_) {}
+    });
+  };
+  wireCopy("ea-copy-kql", () => lastKql);
+  wireCopy("ea-copy-iocs", () => lastDefangedText || "None");
+  wireCopy("ea-copy-report", () => lastMarkdownReport);
 })();

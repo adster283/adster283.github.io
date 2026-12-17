@@ -1,0 +1,48 @@
+{{ define "main" }}
+<div class="docs-layout">
+  <aside class="sidebar" aria-label="Quick navigation">
+    <details class="mobile-drawer" open>
+      <summary class="mobile-drawer-summary">
+        <span>Quick Links</span>
+        <span class="drawer-chevron">▾</span>
+      </summary>
+      <div class="sidebar-label hide-mobile">Jump To Feature</div>
+      <ul class="sidebar-nav">
+        <li><a href="{{ "/" | relURL }}">🏠 Threat Radar (Home)</a></li>
+        <li><a href="{{ "/hunting/" | relURL }}">🎯 Hunting &amp; KQL Catalog</a></li>
+        <li><a href="{{ "/hunting/builder/" | relURL }}">⚡ CVE → IOC KQL Builder</a></li>
+        <li><a href="{{ "/hunting/templates/" | relURL }}">📋 Exposure &amp; User Templates</a></li>
+        <li><a href="{{ "/tools/" | relURL }}">🧰 Analyst Tools Hub</a></li>
+        <li><a href="{{ "/tools/email-analyzer/" | relURL }}">✉ Email Header/.eml Analyzer</a></li>
+        <li><a href="{{ "/tools/email-dns/" | relURL }}">🛡 Email DNS Auditor</a></li>
+        <li><a href="{{ "/tools/ip-domain/" | relURL }}">🔍 IP &amp; Domain Triage</a></li>
+        <li><a href="{{ "/tools/secchef/" | relURL }}">🧪 SecChef (CyberChef-Lite)</a></li>
+        <li><a href="{{ "/tools/regex/" | relURL }}">.* Regex &amp; KQL Tester</a></li>
+        <li><a href="{{ "/guides/" | relURL }}">📚 Technical Guides</a></li>
+        <li><a href="{{ "/wiki/" | relURL }}">★ Resource Wiki</a></li>
+        <li><a href="{{ "/kev/" | relURL }}">🚨 CISA KEV &amp; NCSC NZ</a></li>
+      </ul>
+    </details>
+  </aside>
+
+  <article class="article-wrap article-wrap-guide prose">
+    <div class="article-meta article-meta-bar">
+      <div class="article-meta-left">
+        <span class="badge badge-accent">📖 HANDBOOK</span>
+        <span class="badge badge-muted">{{ .ReadingTime }} min read</span>
+        <span class="badge badge-cyan">Shareable Site Guide</span>
+      </div>
+      <button type="button" id="wide-mode-toggle" class="mini-tab" title="Toggle focus wide reading mode">⇔ Focus Mode</button>
+    </div>
+    <h1>{{ .Title }}</h1>
+    {{ .Content }}
+  </article>
+
+  {{ if .TableOfContents }}
+  <aside class="toc-sidebar" aria-label="On this page">
+    <div class="sidebar-label">On this page</div>
+    {{ .TableOfContents }}
+  </aside>
+  {{ end }}
+</div>
+{{ end }}

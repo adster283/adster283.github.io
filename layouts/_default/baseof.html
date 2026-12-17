@@ -63,6 +63,7 @@
         {{ end }}
         <a class="mobile-nav-link" href="{{ "/hunting/builder/" | relURL }}">⚡ KQL Query Builder</a>
         <a class="mobile-nav-link" href="{{ "/tools/" | relURL }}">🧰 Analyst Tools</a>
+        <a class="mobile-nav-link" href="{{ "/docs/" | relURL }}">📖 Site Docs &amp; Handbook</a>
         <a class="mobile-nav-link" href="{{ "/kev/" | relURL }}">CISA KEV &amp; NCSC NZ</a>
         <a class="mobile-nav-link" href="{{ "/hunting/templates/" | relURL }}">Hunting Templates</a>
       </div>
@@ -70,7 +71,7 @@
   </header>
 
   <main>
-    {{ $isWide := or (eq .Section "wiki") (eq .Section "tools") (and .IsPage (or (eq .Section "guides") (eq .Section "hunting"))) }}
+    {{ $isWide := or (eq .Section "wiki") (eq .Section "tools") (eq .Section "docs") (and .IsPage (or (eq .Section "guides") (eq .Section "hunting"))) }}
     <div class="container{{ if $isWide }} container-wide{{ end }}">
       {{ block "main" . }}{{ end }}
     </div>
@@ -80,6 +81,7 @@
     <div class="container footer-inner">
       <span>~/{{ .Site.Title }} · Static Hugo build · Privacy-first SOC workbench</span>
       <div class="footer-links">
+        <a href="{{ "/docs/" | relURL }}">Docs</a>
         <a href="{{ "/tools/" | relURL }}">Tools</a>
         <a href="{{ "/kev/" | relURL }}">CISA KEV</a>
         <a href="{{ "/wiki/" | relURL }}">Wiki</a>
