@@ -498,68 +498,115 @@
     setInterval(updateFreshnessPills, 60000);
   }
 
-  // 4. Home: Fresh CISA KEV 48h vs Latest 20 toggle
+  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip
   const kevModeBtns = document.querySelectorAll("[data-kev-mode]");
   const kevHomeItems = Array.from(document.querySelectorAll(".kev-home-item"));
+  const cvssFilterBtns = document.querySelectorAll("[data-cvss-filter]");
+  const cvssNoBrowsersBtn = document.querySelector("[data-cvss-nobrowsers]");
+  const cvssHomeItems = Array.from(document.querySelectorAll(".cvss-home-item"));
+
+  let activeKevMode = (document.querySelector("[data-kev-mode].active")?.dataset.kevMode) || "fresh";
+  let activeCvssMode = "all";
+  let hideBrowsers = false;
+  let activeVendorFilter = "all"; // "all" | "cloud" | "<vendorKey>"
+
+  const applyHomeKevFilters = () => {
+    if (kevHomeItems.length === 0) return;
+    let visible = 0;
+    kevHomeItems.forEach((item) => {
+      const isFresh = item.dataset.fresh === "true";
+      const isNcsc = item.dataset.ncsc === "true";
+      const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
+      const isCloud = item.dataset.cloud === "true";
+      const vendor = item.dataset.vendor || "";
+
+      let show;
+      if (activeVendorFilter === "cloud") {
+        show = isCloud;
+      } else if (activeVendorFilter !== "all") {
+        show = vendor === activeVendorFilter;
+      } else {
+        const hide =
+          (activeKevMode === "fresh" && !isFresh) ||
+          (activeKevMode === "ncsc" && !isNcsc) ||
+          (activeKevMode === "infra" && !isInfra) ||
+          (activeKevMode === "cloud" && !isCloud);
+        show = !hide;
+      }
+      item.classList.toggle("is-hidden", !show);
+      if (show) visible++;
+    });
+    const kevEmptyEl = document.getElementById("kev-home-empty");
+    if (kevEmptyEl) kevEmptyEl.style.display = visible === 0 ? "block" : "none";
+  };
+
+  const applyHomeCvssFilters = () => {
+    if (cvssHomeItems.length === 0) return;
+    let visible = 0;
+    cvssHomeItems.forEach((item) => {
+      const score = parseFloat(item.dataset.score || "0");
+      const inKev = item.dataset.inkev === "true";
+      const isBrowser = item.dataset.browser === "true";
+      const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
+      const isCloud = item.dataset.cloud === "true";
+      const vendor = item.dataset.vendor || "";
+
+      let show;
+      if (activeVendorFilter === "cloud") {
+        show = isCloud;
+      } else if (activeVendorFilter !== "all") {
+        show = vendor === activeVendorFilter;
+      } else {
+        const matchMode =
+          activeCvssMode === "all" ||
+          (activeCvssMode === "9.8" && score >= 9.8) ||
+          (activeCvssMode === "kev" && inKev) ||
+          (activeCvssMode === "infra" && isInfra) ||
+          (activeCvssMode === "cloud" && isCloud);
+        const matchBrowser = !hideBrowsers || !isBrowser;
+        show = matchMode && matchBrowser;
+      }
+      item.classList.toggle("is-hidden", !show);
+      if (show) visible++;
+    });
+    const emptyEl = document.getElementById("cvss-empty");
+    if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
+  };
+
+  const syncVendorStripUi = () => {
+    document.querySelectorAll("[data-vendor-chip]").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.vendorChip === activeVendorFilter);
+    });
+  };
+
   if (kevModeBtns.length > 0 && kevHomeItems.length > 0) {
     kevModeBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         kevModeBtns.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        const mode = btn.dataset.kevMode;
-        let visible = 0;
-        kevHomeItems.forEach((item) => {
-          const isFresh = item.dataset.fresh === "true";
-          const isNcsc = item.dataset.ncsc === "true";
-          const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
-          const hide =
-            (mode === "fresh" && !isFresh) ||
-            (mode === "ncsc" && !isNcsc) ||
-            (mode === "infra" && !isInfra);
-          item.classList.toggle("is-hidden", hide);
-          if (!hide) visible++;
-        });
-        const kevEmptyEl = document.getElementById("kev-home-empty");
-        if (kevEmptyEl) kevEmptyEl.style.display = visible === 0 ? "block" : "none";
+        activeKevMode = btn.dataset.kevMode || "recent";
+        if (activeVendorFilter !== "all") {
+          activeVendorFilter = "all";
+          syncVendorStripUi();
+          applyHomeCvssFilters();
+        }
+        applyHomeKevFilters();
       });
     });
   }
 
-  // 5. Home: Critical CVEs (CVSS 9.5+) filter pills + No Browsers toggle
-  const cvssFilterBtns = document.querySelectorAll("[data-cvss-filter]");
-  const cvssNoBrowsersBtn = document.querySelector("[data-cvss-nobrowsers]");
-  const cvssHomeItems = Array.from(document.querySelectorAll(".cvss-home-item"));
   if (cvssFilterBtns.length > 0 && cvssHomeItems.length > 0) {
-    let activeCvssMode = "all";
-    let hideBrowsers = false;
-
-    const applyCvssFilters = () => {
-      let visible = 0;
-      cvssHomeItems.forEach((item) => {
-        const score = parseFloat(item.dataset.score || "0");
-        const inKev = item.dataset.inkev === "true";
-        const isBrowser = item.dataset.browser === "true";
-        const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
-        const matchMode =
-          activeCvssMode === "all" ||
-          (activeCvssMode === "9.8" && score >= 9.8) ||
-          (activeCvssMode === "kev" && inKev) ||
-          (activeCvssMode === "infra" && isInfra);
-        const matchBrowser = !hideBrowsers || !isBrowser;
-        const show = matchMode && matchBrowser;
-        item.classList.toggle("is-hidden", !show);
-        if (show) visible++;
-      });
-      const emptyEl = document.getElementById("cvss-empty");
-      if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
-    };
-
     cvssFilterBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         cvssFilterBtns.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         activeCvssMode = btn.dataset.cvssFilter || "all";
-        applyCvssFilters();
+        if (activeVendorFilter !== "all") {
+          activeVendorFilter = "all";
+          syncVendorStripUi();
+          applyHomeKevFilters();
+        }
+        applyHomeCvssFilters();
       });
     });
 
@@ -567,7 +614,82 @@
       cvssNoBrowsersBtn.addEventListener("click", () => {
         hideBrowsers = !hideBrowsers;
         cvssNoBrowsersBtn.classList.toggle("active", hideBrowsers);
-        applyCvssFilters();
+        applyHomeCvssFilters();
+      });
+    }
+  }
+
+  // 5b. Auto-build compact 1-line Affected Vendors strip across both homepage radar panels
+  const vendorStrip = document.getElementById("vendor-radar-strip");
+  const vendorChipsWrap = document.getElementById("vendor-radar-chips");
+  if (vendorStrip && vendorChipsWrap && (kevHomeItems.length > 0 || cvssHomeItems.length > 0)) {
+    const vMap = new Map();
+    let cloudTotal = 0;
+    const seenPerVendor = new Map();
+
+    [...kevHomeItems, ...cvssHomeItems].forEach((item) => {
+      const key = (item.dataset.vendor || "").trim();
+      const label = (item.dataset.vendorLabel || "").trim();
+      const prod = (item.dataset.product || "").trim();
+      const isCloud = item.dataset.cloud === "true";
+      const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
+      const isBrowser = item.dataset.browser === "true";
+      const cveLink = item.querySelector(".kev-cve");
+      const cveId = cveLink ? cveLink.textContent.trim() : "";
+
+      if (isCloud) cloudTotal++;
+      if (!key || !label) return;
+      if (!vMap.has(key)) {
+        vMap.set(key, { key, label, count: 0, products: new Set(), isPriority: false, isCloud: false, isBrowser });
+        seenPerVendor.set(key, new Set());
+      }
+      const entry = vMap.get(key);
+      const dedupeKey = cveId || `${label}:${prod}:${entry.count}`;
+      if (!seenPerVendor.get(key).has(dedupeKey)) {
+        seenPerVendor.get(key).add(dedupeKey);
+        entry.count++;
+      }
+      if (prod) entry.products.add(prod);
+      if (isInfra) entry.isPriority = true;
+      if (isCloud) entry.isCloud = true;
+      if (!isBrowser) entry.isBrowser = false;
+    });
+
+    const sortedVendors = Array.from(vMap.values())
+      .sort((a, b) => {
+        if (a.isBrowser !== b.isBrowser) return a.isBrowser ? 1 : -1;
+        const pa = (a.isPriority || a.isCloud) ? 1 : 0;
+        const pb = (b.isPriority || b.isCloud) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        if (b.count !== a.count) return b.count - a.count;
+        return a.label.localeCompare(b.label);
+      })
+      .slice(0, 11);
+
+    if (sortedVendors.length > 0) {
+      const chips = [
+        `<button type="button" class="vendor-chip active" data-vendor-chip="all" title="Show all affected vendors">All</button>`
+      ];
+      if (cloudTotal > 0) {
+        chips.push(`<button type="button" class="vendor-chip vendor-chip-cloud" data-vendor-chip="cloud" title="Filter both panels to Cloud, Kubernetes, SaaS & DevOps CVEs">☁ Cloud <span class="vendor-chip-n">${cloudTotal}</span></button>`);
+      }
+      sortedVendors.forEach((v) => {
+        const prodList = Array.from(v.products).slice(0, 5).join(", ");
+        const cls = v.isCloud ? "vendor-chip vendor-chip-cloud" : (v.isPriority ? "vendor-chip vendor-chip-prio" : "vendor-chip");
+        chips.push(`<button type="button" class="${cls}" data-vendor-chip="${escapeHtml(v.key)}" title="${escapeHtml(v.label)}${prodList ? ` — Affected: ${escapeHtml(prodList)}` : ""}">${escapeHtml(v.label)} <span class="vendor-chip-n">${v.count}</span></button>`);
+      });
+
+      vendorChipsWrap.innerHTML = chips.join("");
+      vendorStrip.classList.remove("is-hidden");
+
+      vendorChipsWrap.querySelectorAll("[data-vendor-chip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const clicked = btn.dataset.vendorChip || "all";
+          activeVendorFilter = (clicked !== "all" && activeVendorFilter === clicked) ? "all" : clicked;
+          syncVendorStripUi();
+          applyHomeKevFilters();
+          applyHomeCvssFilters();
+        });
       });
     }
   }
@@ -874,6 +996,7 @@
           (activeKevFilter === "fresh" && row.dataset.fresh === "true") ||
           (activeKevFilter === "ncsc" && row.dataset.ncsc === "true") ||
           (activeKevFilter === "infra" && Boolean(row.dataset.infra && row.dataset.infra !== "none")) ||
+          (activeKevFilter === "cloud" && row.dataset.cloud === "true") ||
           (activeKevFilter === "highepss" && parseFloat(row.dataset.epss || "0") >= 0.1) ||
           (activeKevFilter === "ransomware" && row.dataset.ransomware === "true");
         row.style.display = matchText && matchPill ? "" : "none";

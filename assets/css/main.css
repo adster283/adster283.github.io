@@ -4405,3 +4405,123 @@ button.brief-copy-pill.is-copied {
   color: var(--warn);
   border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent);
 }
+
+/* ==========================================================================
+   Cloud / K8s Infrastructure Tint + Compact Affected Vendors Radar Strip
+   ========================================================================== */
+
+.infra-swatch-cloud {
+  background: #14b8a6;
+  box-shadow: 0 0 6px rgba(20, 184, 166, 0.55);
+}
+
+.infra-tier-cloud {
+  background: linear-gradient(90deg, rgba(20, 184, 166, 0.085), transparent 58%);
+  border-left: 3px solid rgba(20, 184, 166, 0.72) !important;
+}
+
+.badge-infra-cloud {
+  color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(20, 184, 166, 0.42);
+}
+
+[data-theme="light"] .infra-tier-cloud {
+  background: linear-gradient(90deg, rgba(13, 148, 136, 0.09), transparent 58%);
+  border-left-color: #0d9488 !important;
+}
+
+[data-theme="light"] .badge-infra-cloud {
+  color: #0f766e;
+  background: rgba(13, 148, 136, 0.12);
+  border-color: rgba(13, 148, 136, 0.38);
+}
+
+.vendor-radar-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  margin-top: -0.45rem;
+  margin-bottom: 1.15rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.vendor-radar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.vendor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.16rem 0.52rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.vendor-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.vendor-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.vendor-chip-prio {
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--border));
+}
+
+.vendor-chip-cloud {
+  border-color: rgba(20, 184, 166, 0.4);
+  color: #2dd4bf;
+}
+
+[data-theme="light"] .vendor-chip-cloud {
+  color: #0f766e;
+}
+
+.vendor-chip-cloud.active {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: #14b8a6;
+  color: #2dd4bf;
+}
+
+[data-theme="light"] .vendor-chip-cloud.active {
+  color: #0f766e;
+}
+
+.vendor-chip-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15em;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+.vendor-chip.active .vendor-chip-n {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+}

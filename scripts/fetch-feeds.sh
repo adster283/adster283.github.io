@@ -102,6 +102,8 @@ if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" "$NVD_URL" -o "$TMP_D
         ),
         publishedAt: (($c.published // "") | if (. != "" and (test("(Z|[+-][0-9]{2}:[0-9]{2})$") | not)) then . + "Z" else . end),
         date: (($c.published // "")[0:10]),
+        vendor: (([($c.configurations // [])[].nodes[]?.cpeMatch[]? | select(.vulnerable != false and .criteria != null) | (.criteria | split(":")[3])] | .[0]) // ""),
+        product: (([($c.configurations // [])[].nodes[]?.cpeMatch[]? | select(.vulnerable != false and .criteria != null) | (.criteria | split(":")[4])] | .[0]) // ""),
         summary: (
           ($c.descriptions // [] | map(select(.lang == "en")) | .[0].value)
           // ($c.descriptions[0].value)
@@ -139,6 +141,8 @@ if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: applicati
         ),
         publishedAt: (.published_at // ""),
         date: ((.published_at // "")[0:10]),
+        vendor: (.vulnerabilities[0].package.ecosystem // ""),
+        product: (.vulnerabilities[0].package.name // ""),
         summary: (.description // .summary // ""),
         source: "GHSA",
         url: ("https://nvd.nist.gov/vuln/detail/" + .cve_id),

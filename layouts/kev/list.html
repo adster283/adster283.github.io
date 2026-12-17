@@ -26,6 +26,7 @@
     <button type="button" class="filter-pill" data-kev-filter="ncsc">✦ NCSC NZ ({{ len $ncscAlerts }})</button>
     {{ end }}
     <button type="button" class="filter-pill" data-kev-filter="infra">★ Priority Infra</button>
+    <button type="button" class="filter-pill" data-kev-filter="cloud">☁ Cloud / K8s</button>
     <button type="button" class="filter-pill" data-kev-filter="highepss">EPSS ≥ 10%</button>
     <button type="button" class="filter-pill" data-kev-filter="ransomware">Known Ransomware</button>
   </div>
@@ -64,11 +65,14 @@
         {{ $s := printf "%s %s %s %s %s ncsc nz" $a.cveID $a.vendorProject $a.product $a.title $a.summary }}
         {{ $nzHunt := partial "match-hunt-query.html" $s }}
         {{ $nzInfra := partial "match-priority-infra.html" $s }}
-        <tr class="kev-row kev-row-ncsc{{ if $nzInfra.matched }} infra-tier-{{ $nzInfra.tier }}{{ end }}"
+        {{ $nzProd := partial "extract-cve-product.html" (dict "vendor" $a.vendorProject "product" $a.product "text" $s) }}
+        {{ $nzTier := cond $nzInfra.matched $nzInfra.tier (cond $nzProd.isCloud "cloud" "") }}
+        <tr class="kev-row kev-row-ncsc{{ if ne $nzTier "" }} infra-tier-{{ $nzTier }}{{ end }}"
             data-search="{{ $s }}"
             data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}"
             data-ncsc="true"
             data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}"
+            data-cloud="{{ if $nzProd.isCloud }}true{{ else }}false{{ end }}"
             data-epss="0"
             data-ransomware="false">
           <td>
@@ -79,7 +83,7 @@
             {{ end }}
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               <span class="badge badge-cyan">✦ NCSC NZ</span>
-              {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
+              {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ else if $nzProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
               <span class="badge age-pill{{ if $a.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-fallback="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}">{{ if $a.isFresh48h }}NEW &lt;48H{{ end }}</span>
               {{ if $a.cveID }}
                 <button type="button" class="badge badge-accent hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $a.cveID }}" data-hunt-template-url="{{ $nzHunt.url | relURL }}" data-hunt-template-label="{{ $nzHunt.label }}" data-hunt-title="{{ $a.title }}">⚡ Hunt</button>
@@ -112,17 +116,20 @@
         {{ $s := printf "%s %s %s %s %s %s" $v.cveID $v.vendorProject $v.product $v.vulnerabilityName $v.shortDescription $v.knownRansomwareCampaignUse }}
         {{ $huntMatch := partial "match-hunt-query.html" $s }}
         {{ $kevInfra := partial "match-priority-infra.html" $s }}
-        <tr class="kev-row{{ if $kevInfra.matched }} infra-tier-{{ $kevInfra.tier }}{{ end }}"
+        {{ $kevProd := partial "extract-cve-product.html" (dict "vendor" $v.vendorProject "product" $v.product "text" $s) }}
+        {{ $kevTier := cond $kevInfra.matched $kevInfra.tier (cond $kevProd.isCloud "cloud" "") }}
+        <tr class="kev-row{{ if ne $kevTier "" }} infra-tier-{{ $kevTier }}{{ end }}"
             data-search="{{ $s }}"
             data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}"
             data-ncsc="false"
             data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}"
+            data-cloud="{{ if $kevProd.isCloud }}true{{ else }}false{{ end }}"
             data-epss="{{ with $v.epss }}{{ . }}{{ else }}0{{ end }}"
             data-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
           <td>
             <a class="kev-cve" href="{{ printf "/cve/?id=%s" $v.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $v.cveID }}</a>
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
-              {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
+              {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ else if $kevProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
               <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>
               {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
               <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $v.cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt</button>
