@@ -100,7 +100,7 @@ if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" "$NVD_URL" -o "$TMP_D
           // $c.metrics.cvssMetricV30[0].cvssData.vectorString
           // ""
         ),
-        publishedAt: ($c.published // ""),
+        publishedAt: (($c.published // "") | if (. != "" and (test("(Z|[+-][0-9]{2}:[0-9]{2})$") | not)) then . + "Z" else . end),
         date: (($c.published // "")[0:10]),
         summary: (
           ($c.descriptions // [] | map(select(.lang == "en")) | .[0].value)
@@ -154,7 +154,7 @@ if [ -s "$CRIT_NDJSON" ]; then
     | group_by(.cveID)
     | map(sort_by(.cvssScore) | reverse | .[0])
     | map(. + { inKev: ((.cveID) as $id | ($kevs | index($id)) != null) })
-    | sort_by([.date, .cvssScore, .publishedAt])
+    | sort_by([.publishedAt, .cvssScore, .cveID])
     | reverse
     | .[0:30]
     | {

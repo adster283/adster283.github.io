@@ -46,7 +46,21 @@
         </tr>
       </thead>
       <tbody>
+        {{ $kevRel := $kev.dateReleased | default "" }}
+        {{ $kevRelDate := cond (ge (len $kevRel) 10) (substr $kevRel 0 10) "" }}
+        {{ $combinedRows := slice }}
         {{ range $a := $ncscAlerts }}
+          {{ $aTs := $a.publishedAt | default (printf "%sT12:00:00Z" $a.date) }}
+          {{ $combinedRows = $combinedRows | append (dict "kind" "ncsc" "sortTs" $aTs "item" $a) }}
+        {{ end }}
+        {{ range $v := $kev.vulnerabilities }}
+          {{ $vExact := and (ne $kevRel "") (eq $v.dateAdded $kevRelDate) }}
+          {{ $vTs := cond $vExact $kevRel (printf "%sT12:00:00Z" $v.dateAdded) }}
+          {{ $combinedRows = $combinedRows | append (dict "kind" "kev" "sortTs" $vTs "exactTs" $vExact "item" $v) }}
+        {{ end }}
+        {{ range $entry := sort $combinedRows "sortTs" "desc" }}
+        {{ if eq $entry.kind "ncsc" }}
+        {{ $a := $entry.item }}
         {{ $s := printf "%s %s %s %s %s ncsc nz" $a.cveID $a.vendorProject $a.product $a.title $a.summary }}
         {{ $nzHunt := partial "match-hunt-query.html" $s }}
         {{ $nzInfra := partial "match-priority-infra.html" $s }}
@@ -62,7 +76,7 @@
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               <span class="badge badge-cyan">✦ NCSC NZ</span>
               {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ end }}
-              {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+              <span class="badge age-pill{{ if $a.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-fallback="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}">{{ if $a.isFresh48h }}NEW &lt;48H{{ end }}</span>
               {{ if $a.cveID }}
                 <button type="button" class="badge badge-accent hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $a.cveID }}" data-hunt-template-url="{{ $nzHunt.url | relURL }}" data-hunt-template-label="{{ $nzHunt.label }}" data-hunt-title="{{ $a.title }}">⚡ Hunt</button>
               {{ else if $nzHunt.matched }}
@@ -89,42 +103,43 @@
           <td class="kev-date">{{ $a.date }}</td>
           <td class="kev-date">Advisory</td>
         </tr>
-        {{ end }}
-        {{ range $kev.vulnerabilities }}
-        {{ $s := printf "%s %s %s %s %s %s" .cveID .vendorProject .product .vulnerabilityName .shortDescription .knownRansomwareCampaignUse }}
+        {{ else }}
+        {{ $v := $entry.item }}
+        {{ $s := printf "%s %s %s %s %s %s" $v.cveID $v.vendorProject $v.product $v.vulnerabilityName $v.shortDescription $v.knownRansomwareCampaignUse }}
         {{ $huntMatch := partial "match-hunt-query.html" $s }}
         {{ $kevInfra := partial "match-priority-infra.html" $s }}
         <tr class="kev-row{{ if $kevInfra.matched }} infra-tier-{{ $kevInfra.tier }}{{ end }}"
             data-search="{{ $s }}"
-            data-fresh="{{ if .isFresh48h }}true{{ else }}false{{ end }}"
+            data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}"
             data-ncsc="false"
             data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}"
-            data-epss="{{ with .epss }}{{ . }}{{ else }}0{{ end }}"
-            data-ransomware="{{ if eq .knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
+            data-epss="{{ with $v.epss }}{{ . }}{{ else }}0{{ end }}"
+            data-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}">
           <td>
-            <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ .cveID }}" target="_blank" rel="noopener">{{ .cveID }}</a>
+            <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
             <div style="margin-top:0.25rem; display:flex; flex-wrap:wrap; gap:0.25rem;">
               {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
-              {{ if .isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
-              {{ if eq .knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
-              <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ .vendorProject }} {{ .product }} — {{ .vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt</button>
-              <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="kev" data-brief-cve="{{ .cveID }}" data-brief-affected="{{ .vendorProject }} / {{ .product }}" data-brief-title="{{ .vulnerabilityName }}" data-brief-summary="{{ .shortDescription }}" data-brief-url="https://nvd.nist.gov/vuln/detail/{{ .cveID }}" data-brief-epss="{{ .epssPct }}" data-brief-kev="true" data-brief-ransomware="{{ if eq .knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}" data-brief-due="{{ .dueDate }}" data-brief-infra="{{ $kevInfra.label }}"{{ if $huntMatch.matched }} data-brief-tpl-url="{{ $huntMatch.url | relURL }}" data-brief-tpl-label="{{ $huntMatch.label }}"{{ end }} title="Copy short Teams/Slack summary">📋 Brief</button>
+              <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>
+              {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
+              <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $v.cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt</button>
+              <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="kev" data-brief-cve="{{ $v.cveID }}" data-brief-affected="{{ $v.vendorProject }} / {{ $v.product }}" data-brief-title="{{ $v.vulnerabilityName }}" data-brief-summary="{{ $v.shortDescription }}" data-brief-url="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" data-brief-epss="{{ $v.epssPct }}" data-brief-kev="true" data-brief-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}" data-brief-due="{{ $v.dueDate }}" data-brief-infra="{{ $kevInfra.label }}"{{ if $huntMatch.matched }} data-brief-tpl-url="{{ $huntMatch.url | relURL }}" data-brief-tpl-label="{{ $huntMatch.label }}"{{ end }} title="Copy short Teams/Slack summary">📋 Brief</button>
             </div>
           </td>
           <td>
-            <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}{{ .epssPct }}{{ else }}…{{ end }}</span>
+            <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}{{ $v.epssPct }}{{ else }}…{{ end }}</span>
           </td>
           <td>
-            <div class="kev-vendor">{{ .vendorProject }}</div>
-            <div class="kev-product">{{ .product }}</div>
+            <div class="kev-vendor">{{ $v.vendorProject }}</div>
+            <div class="kev-product">{{ $v.product }}</div>
           </td>
           <td>
-            <div><strong>{{ .vulnerabilityName }}</strong></div>
-            <div class="kev-desc" style="-webkit-line-clamp:3;">{{ .shortDescription }}</div>
+            <div><strong>{{ $v.vulnerabilityName }}</strong></div>
+            <div class="kev-desc" style="-webkit-line-clamp:3;">{{ $v.shortDescription }}</div>
           </td>
-          <td class="kev-date">{{ .dateAdded }}</td>
-          <td class="kev-date">{{ .dueDate }}</td>
+          <td class="kev-date">{{ $v.dateAdded }}</td>
+          <td class="kev-date">{{ $v.dueDate }}</td>
         </tr>
+        {{ end }}
         {{ end }}
       </tbody>
     </table>

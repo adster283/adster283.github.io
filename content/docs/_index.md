@@ -35,7 +35,7 @@ Press **`Ctrl+K`** (Windows/Linux), **`⌘K`** (macOS), or **`/`** from anywhere
 
 ## 3. Homepage Threat Radar & Priority Infra Tints
 
-The homepage refreshes automatically every 3 hours via GitHub Actions (with live browser EPSS hydration).
+The homepage feeds rebuild automatically **every 1 hour** via GitHub Actions (with live browser EPSS hydration), and the homepage itself **auto-refreshes every 60 minutes** so it can stay up 24/7 on office TV dashboards (click `Auto-refresh` in the status bar to pause/resume). Every CVE, KEV, and advisory is sorted **newest at the top** with live **`NEW <1H` / `<2H` / `<4H` / `<12H` / `<48H`** freshness pills.
 
 ### Priority Critical Infrastructure Highlights
 High-impact enterprise infrastructure is subtly tinted and badged across **Fresh KEVs**, **Critical CVEs**, and [`/kev/`](/kev/) so critical alerts jump off the screen:

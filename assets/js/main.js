@@ -2,6 +2,16 @@
   const escapeHtml = (s) =>
     String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  const parseUtcMs = (iso) => {
+    const raw = String(iso || "").trim();
+    if (!raw) return 0;
+    const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+      ? `${raw}Z`
+      : raw;
+    const ms = Date.parse(normalized);
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+
   // 1. Theme toggle (dark default, persisted in localStorage)
   const root = document.documentElement;
   const toggleBtn = document.getElementById("theme-toggle");
@@ -160,14 +170,14 @@
             epss: prev.epss !== "" && prev.epss != null ? prev.epss : item.epss,
             epssPct: prev.epssPct || item.epssPct,
             kind: (prev.inKev || item.inKev) && (prev.score || item.score) ? "KEV + CVSS" : (prev.inKev || item.inKev ? "KEV" : prev.kind),
-            publishedAt: (new Date(item.publishedAt) > new Date(prev.publishedAt)) ? item.publishedAt : prev.publishedAt
+            publishedAt: (parseUtcMs(item.publishedAt) > parseUtcMs(prev.publishedAt)) ? item.publishedAt : prev.publishedAt
           });
         }
       });
 
       const nowMs = Date.now();
       const allDeduped = Array.from(byCve.values())
-        .map((it) => ({ ...it, ts: Date.parse(it.publishedAt || "") || 0 }))
+        .map((it) => ({ ...it, ts: parseUtcMs(it.publishedAt) }))
         .sort((a, b) => b.ts - a.ts);
 
       const H8 = 8 * 3600 * 1000;
@@ -395,6 +405,89 @@
     applyMap(freshMap);
   };
   hydrateEpssScores();
+
+  // 3d. Granular Freshness Pills (NEW <1H / <2H / <4H / <12H / <48H) — live-updated every 60s for TV dashboards
+  const updateFreshnessPills = () => {
+    const pills = document.querySelectorAll(".age-pill[data-age-ts]");
+    if (pills.length === 0) return;
+    const now = Date.now();
+    const AGE_CLASSES = ["age-1h", "age-2h", "age-4h", "age-12h", "age-48h"];
+
+    const fmtRel = (ms) => {
+      const mins = Math.max(1, Math.floor(ms / 60000));
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      const rem = mins % 60;
+      if (hrs < 48) return rem > 0 ? `${hrs}h ${rem}m ago` : `${hrs}h ago`;
+      return `${Math.floor(hrs / 24)}d ago`;
+    };
+
+    pills.forEach((el) => {
+      const ts = parseUtcMs(el.dataset.ageTs);
+      const dateOnly = el.dataset.ageDateOnly === "true";
+      const fallbackFresh = el.dataset.ageFallback === "true";
+      el.classList.remove(...AGE_CLASSES, "is-hidden");
+
+      if (!ts) {
+        if (fallbackFresh) {
+          el.classList.add("age-48h");
+          el.textContent = "NEW <48H";
+        } else {
+          el.classList.add("is-hidden");
+        }
+        return;
+      }
+
+      const diffMs = Math.max(0, now - ts);
+      const diffHours = diffMs / 3600000;
+
+      if (dateOnly) {
+        if (diffHours <= 48 || (fallbackFresh && diffHours <= 60)) {
+          el.classList.add("age-48h");
+          el.textContent = "NEW <48H";
+          el.title = `Added ${(el.dataset.ageTs || "").slice(0, 10)} (CISA KEV date-only · within 48h window)`;
+        } else {
+          el.classList.add("is-hidden");
+        }
+        return;
+      }
+
+      if (diffHours > 48) {
+        el.classList.add("is-hidden");
+        return;
+      }
+
+      let cls = "age-48h";
+      let label = "NEW <48H";
+      if (diffHours <= 1) {
+        cls = "age-1h";
+        label = "NEW <1H";
+      } else if (diffHours <= 2) {
+        cls = "age-2h";
+        label = "NEW <2H";
+      } else if (diffHours <= 4) {
+        cls = "age-4h";
+        label = "NEW <4H";
+      } else if (diffHours <= 12) {
+        cls = "age-12h";
+        label = "NEW <12H";
+      }
+
+      el.classList.add(cls);
+      el.textContent = label;
+      const d = new Date(ts);
+      const utcStr = d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+      let nzStr = "";
+      try {
+        nzStr = " · " + d.toLocaleString("en-NZ", { timeZone: "Pacific/Auckland", hour12: false }) + " NZT";
+      } catch (_) {}
+      el.title = `Published ${fmtRel(diffMs)} (${utcStr}${nzStr})`;
+    });
+  };
+  updateFreshnessPills();
+  if (document.querySelector(".age-pill[data-age-ts]")) {
+    setInterval(updateFreshnessPills, 60000);
+  }
 
   // 4. Home: Fresh CISA KEV 48h vs Latest 20 toggle
   const kevModeBtns = document.querySelectorAll("[data-kev-mode]");
@@ -1421,7 +1514,7 @@
           if (!key) return;
           const prev = byKey.get(key);
           if (!prev) {
-            byKey.set(key, { ...it, ts: Date.parse(it.publishedAt || "") || 0 });
+            byKey.set(key, { ...it, ts: parseUtcMs(it.publishedAt) });
           } else {
             byKey.set(key, {
               ...prev,
@@ -1431,7 +1524,7 @@
               infra: prev.infra || it.infra,
               tplUrl: prev.tplUrl || it.tplUrl,
               tplLabel: prev.tplLabel || it.tplLabel,
-              ts: Math.max(prev.ts, Date.parse(it.publishedAt || "") || 0)
+              ts: Math.max(prev.ts, parseUtcMs(it.publishedAt))
             });
           }
         });
@@ -1579,6 +1672,60 @@
         });
       }
     }
+  }
+
+  // 17. Homepage 1-Hour TV Dashboard Auto-Refresh (reloads every 60m unless paused or a modal is open)
+  const tvToggleBtn = document.getElementById("tv-refresh-toggle");
+  const tvLabelEl = document.getElementById("tv-refresh-label");
+  const tvDotEl = document.getElementById("tv-refresh-dot");
+  const tvNowBtn = document.getElementById("tv-refresh-now");
+  if (tvToggleBtn && tvLabelEl) {
+    const TV_KEY = "secnotes-tv-autorefresh";
+    const REFRESH_MS = 60 * 60 * 1000;
+    let tvPaused = localStorage.getItem(TV_KEY) === "paused";
+    let nextReloadAt = Date.now() + REFRESH_MS;
+
+    const renderTvState = () => {
+      tvToggleBtn.classList.toggle("is-paused", tvPaused);
+      if (tvDotEl) {
+        tvDotEl.classList.toggle("status-dot-warn", tvPaused);
+      }
+      if (tvPaused) {
+        tvLabelEl.textContent = "Auto-refresh: Paused";
+        tvToggleBtn.setAttribute("aria-pressed", "true");
+      } else {
+        const minsLeft = Math.max(1, Math.ceil((nextReloadAt - Date.now()) / 60000));
+        tvLabelEl.textContent = `Auto-refresh: ${minsLeft}m`;
+        tvToggleBtn.setAttribute("aria-pressed", "false");
+      }
+    };
+
+    tvToggleBtn.addEventListener("click", () => {
+      tvPaused = !tvPaused;
+      localStorage.setItem(TV_KEY, tvPaused ? "paused" : "on");
+      if (!tvPaused) nextReloadAt = Date.now() + REFRESH_MS;
+      renderTvState();
+    });
+
+    if (tvNowBtn) {
+      tvNowBtn.addEventListener("click", () => window.location.reload());
+    }
+
+    renderTvState();
+    setInterval(() => {
+      if (tvPaused) return;
+      if (Date.now() >= nextReloadAt) {
+        const modalOpen = Boolean(document.querySelector(".search-modal.open, .hunt-picker-modal.open"));
+        if (modalOpen) {
+          nextReloadAt = Date.now() + 60000;
+          renderTvState();
+          return;
+        }
+        window.location.reload();
+        return;
+      }
+      renderTvState();
+    }, 30000);
   }
 
   document.addEventListener("keydown", (e) => {

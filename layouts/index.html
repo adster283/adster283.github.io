@@ -116,9 +116,16 @@
     <span>Templates: <strong>{{ len $templatePages }}</strong></span>
     <span>KQL Hunts: <strong>{{ len $huntingPages }}</strong></span>
     <span>Guides: <strong>{{ len $guideSections }}</strong> <span class="metric-dim">({{ len $guidePages }}p)</span></span>
-    {{ with $kev.dateReleased }}
-      <span>Synced: <strong>{{ substr . 0 10 }}</strong></span>
+    {{ with ($crit.fetchedAt | default $kev.fetchedAt | default $kev.dateReleased) }}
+      <span title="Feed snapshot built at {{ . }}">Synced: <strong>{{ substr . 0 10 }}</strong></span>
     {{ end }}
+    <span class="tv-refresh-wrap" id="tv-refresh-wrap">
+      <button type="button" class="tv-refresh-btn" id="tv-refresh-toggle" title="Homepage auto-refreshes every 60 min for TV dashboards (click to pause/resume)">
+        <span class="status-dot" id="tv-refresh-dot"></span>
+        <span id="tv-refresh-label">Auto-refresh: 60m</span>
+      </button>
+      <button type="button" class="tv-refresh-now" id="tv-refresh-now" title="Reload dashboard now" aria-label="Reload dashboard now">↻</button>
+    </span>
   </div>
 </div>
 
@@ -220,8 +227,21 @@
         {{ end }}
         <div class="radar-list">
           {{ $showFreshOnly := gt (len $freshKevs) 0 }}
-          <!-- NCSC NZ Alerts -->
+          {{ $kevRel := $kev.dateReleased | default "" }}
+          {{ $kevRelDate := cond (ge (len $kevRel) 10) (substr $kevRel 0 10) "" }}
+          {{ $leftRadarItems := slice }}
           {{ range $a := $ncscAlerts }}
+            {{ $aTs := $a.publishedAt | default (printf "%sT12:00:00Z" $a.date) }}
+            {{ $leftRadarItems = $leftRadarItems | append (dict "kind" "ncsc" "sortTs" $aTs "item" $a) }}
+          {{ end }}
+          {{ range $v := first 20 $kev.vulnerabilities }}
+            {{ $vExact := and (ne $kevRel "") (eq $v.dateAdded $kevRelDate) }}
+            {{ $vTs := cond $vExact $kevRel (printf "%sT12:00:00Z" $v.dateAdded) }}
+            {{ $leftRadarItems = $leftRadarItems | append (dict "kind" "kev" "sortTs" $vTs "exactTs" $vExact "item" $v) }}
+          {{ end }}
+          {{ range $entry := sort $leftRadarItems "sortTs" "desc" }}
+          {{ if eq $entry.kind "ncsc" }}
+          {{ $a := $entry.item }}
           {{ $hiddenNcsc := and $showFreshOnly (not $a.isFresh48h) }}
           {{ $nzText := printf "%s %s %s %s" $a.vendorProject $a.product $a.title $a.summary }}
           {{ $nzHunt := partial "match-hunt-query.html" $nzText }}
@@ -235,7 +255,7 @@
                   <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener">{{ $a.cveID }}</a>
                   <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
                 {{ end }}
-                {{ if $a.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+                <span class="badge age-pill{{ if $a.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-fallback="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}">{{ if $a.isFresh48h }}NEW &lt;48H{{ end }}</span>
                 {{ if $a.cveID }}
                   <button type="button" class="badge badge-accent hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $a.cveID }}" data-hunt-template-url="{{ $nzHunt.url | relURL }}" data-hunt-template-label="{{ $nzHunt.label }}" data-hunt-title="{{ $a.title }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt {{ if $nzHunt.matched }}({{ $nzHunt.label }}){{ end }}</button>
                 {{ else if $nzHunt.matched }}
@@ -250,9 +270,8 @@
             </div>
             <div class="radar-item-desc">{{ $a.summary }}</div>
           </div>
-          {{ end }}
-          <!-- CISA KEVs -->
-          {{ range $idx, $v := first 20 $kev.vulnerabilities }}
+          {{ else }}
+          {{ $v := $entry.item }}
           {{ $hiddenInitially := and $showFreshOnly (not $v.isFresh48h) }}
           {{ $kevFullText := printf "%s %s %s %s" $v.vendorProject $v.product $v.vulnerabilityName $v.shortDescription }}
           {{ $huntMatch := partial "match-hunt-query.html" $kevFullText }}
@@ -263,7 +282,7 @@
                 <a class="kev-cve" href="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" target="_blank" rel="noopener">{{ $v.cveID }}</a>
                 {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}EPSS {{ $v.epssPct }}{{ else }}EPSS …{{ end }}</span>
-                {{ if $v.isFresh48h }}<span class="badge badge-danger">NEW 48H</span>{{ end }}
+                <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>
                 {{ if eq $v.knownRansomwareCampaignUse "Known" }}<span class="badge badge-danger">RANSOMWARE</span>{{ end }}
                 <button type="button" class="badge {{ if $huntMatch.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ $v.cveID }}" data-hunt-template-url="{{ $huntMatch.url | relURL }}" data-hunt-template-label="{{ $huntMatch.label }}" data-hunt-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $huntMatch.matched }} · {{ $huntMatch.label }}{{ end }}</button>
                 <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="kev" data-brief-cve="{{ $v.cveID }}" data-brief-affected="{{ $v.vendorProject }} / {{ $v.product }}" data-brief-title="{{ $v.vulnerabilityName }}" data-brief-summary="{{ $v.shortDescription }}" data-brief-url="https://nvd.nist.gov/vuln/detail/{{ $v.cveID }}" data-brief-epss="{{ $v.epssPct }}" data-brief-kev="true" data-brief-ransomware="{{ if eq $v.knownRansomwareCampaignUse "Known" }}true{{ else }}false{{ end }}" data-brief-due="{{ $v.dueDate }}" data-brief-infra="{{ $kevInfra.label }}"{{ if $huntMatch.matched }} data-brief-tpl-url="{{ $huntMatch.url | relURL }}" data-brief-tpl-label="{{ $huntMatch.label }}"{{ end }} title="Copy short Teams/Slack summary for your team">📋 Brief</button>
@@ -275,6 +294,7 @@
             </div>
             <div class="radar-item-desc">{{ $v.shortDescription }}</div>
           </div>
+          {{ end }}
           {{ end }}
         </div>
         <div id="kev-home-empty" class="empty-terminal" style="display:none; border:none;">
@@ -311,7 +331,8 @@
     <div class="radar-panel" id="home-cvss-panel">
       {{ if and $crit $crit.cves (gt (len $crit.cves) 0) }}
         <div class="radar-list">
-          {{ range first (site.Params.critCveLimitHome | default 15) $crit.cves }}
+          {{ $sortedCritCves := sort $crit.cves "publishedAt" "desc" }}
+          {{ range first (site.Params.critCveLimitHome | default 15) $sortedCritCves }}
           {{ $isBrowser := gt (len (findRE $browserRe .summary)) 0 }}
           {{ $cveHunt := partial "match-hunt-query.html" .summary }}
           {{ $cveInfra := partial "match-priority-infra.html" .summary }}
@@ -322,12 +343,13 @@
                 <a class="kev-cve" href="{{ .url }}" target="_blank" rel="noopener">{{ .cveID }}</a>
                 {{ if $cveInfra.matched }}<span class="badge badge-infra-{{ $cveInfra.tier }}">{{ $cveInfra.label }}</span>{{ end }}
                 <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
+                <span class="badge age-pill is-hidden" data-age-ts="{{ .publishedAt | default (printf "%sT12:00:00Z" .date) }}"></span>
                 {{ if .inKev }}<span class="badge badge-danger">IN KEV</span>{{ end }}
                 <button type="button" class="badge {{ if $cveHunt.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $cveHunt.url | relURL }}" data-hunt-template-label="{{ $cveHunt.label }}" data-hunt-title="{{ .summary | truncate 110 }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $cveHunt.matched }} · {{ $cveHunt.label }}{{ end }}</button>
                 <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="cvss" data-brief-cve="{{ .cveID }}" data-brief-cvss="{{ printf "%.1f" .cvssScore }}" data-brief-summary="{{ .summary }}" data-brief-url="{{ .url }}" data-brief-epss="{{ .epssPct }}" data-brief-kev="{{ if .inKev }}true{{ else }}false{{ end }}" data-brief-infra="{{ $cveInfra.label }}"{{ if $cveHunt.matched }} data-brief-tpl-url="{{ $cveHunt.url | relURL }}" data-brief-tpl-label="{{ $cveHunt.label }}"{{ end }} title="Copy short Teams/Slack summary for your team">📋 Brief</button>
                 {{ with .cwes }}{{ with index . 0 }}<span class="badge badge-muted">{{ . }}</span>{{ end }}{{ end }}
               </div>
-              <span class="radar-date">{{ .date }}</span>
+              <span class="radar-date" title="{{ .publishedAt | default .date }}">{{ .date }}</span>
             </div>
             <div class="radar-item-desc">{{ .summary }}</div>
           </div>
