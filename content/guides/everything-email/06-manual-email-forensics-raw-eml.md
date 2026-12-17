@@ -1,5 +1,5 @@
 ---
-title: "06 - Manual Email Forensics (Raw `.eml`)"
+title: "06 - Manual Email Forensics (Raw .eml)"
 date: 2026-11-26
 weight: 7
 summary: "When a phishing email passes SPF/DKIM/DMARC (e.g., sent from a compromised M365 tenant) or uses HTML obfuscation to evade Defender, automated verdicts aren't enough. Pull the ra..."

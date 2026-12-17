@@ -26,7 +26,7 @@
       <strong>Spot a KEV on the Home Screen → Copy, Paste &amp; Triage in Defender XDR</strong>
     </div>
     <p>
-      Pre-built per-device KQL reports for the most frequently exploited CISA KEV software (Microsoft, Cisco, Fortinet, Ivanti, Citrix, VMware, Apache, Adobe, RMMs, OpenSSL, Java, 7-Zip, cURL). Each outputs ranked <strong>TriagePriority (1–8)</strong>, <strong>PatchWave (Wave 1–4)</strong>, <strong>LegacyOS</strong>, and <strong>RecommendedActions</strong>.
+      Pre-built per-device KQL reports for your priority critical infrastructure (Microsoft, Cisco, Palo Alto, Fortinet, Zscaler, Netskope, UniFi, F5, SonicWall, Ivanti, Citrix, VMware, Hyper-V, Veeam, Apache, Adobe, RMMs, OpenSSL, Java, 7-Zip, cURL). Each outputs ranked <strong>TriagePriority (1–8)</strong>, <strong>PatchWave (Wave 1–4)</strong>, <strong>LegacyOS</strong>, and <strong>RecommendedActions</strong>.
     </p>
   </div>
   {{ if not $isTemplatesPage }}
@@ -50,7 +50,7 @@
     <button type="button" class="filter-pill" data-filter-cat="vpn & edge">VPN &amp; Edge</button>
     <button type="button" class="filter-pill" data-filter-cat="web & app servers">Web &amp; App</button>
     <button type="button" class="filter-pill" data-filter-cat="microsoft & os">Microsoft &amp; OS</button>
-    <button type="button" class="filter-pill" data-filter-cat="rmm & virtualization">RMM &amp; VMware</button>
+    <button type="button" class="filter-pill" data-filter-cat="rmm & virtualization">Virt, Backup &amp; RMM</button>
     <button type="button" class="filter-pill" data-filter-cat="libraries & tools">Libraries &amp; Tools</button>
     {{ if not $isTemplatesPage }}
     <button type="button" class="filter-pill" data-filter-cat="threat hunt">Threat Hunts</button>

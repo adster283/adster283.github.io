@@ -96,4 +96,4 @@ dig +short -x 203.0.113.10
 
 ---
 
-**Next**: [06 - Manual Email Forensics (Raw .eml)](06%20-%20Manual%20Email%20Forensics%20(Raw%20.eml).md)
+**Next**: [06 - Manual Email Forensics (Raw .eml)](/guides/everything-email/06-manual-email-forensics-raw-eml/)

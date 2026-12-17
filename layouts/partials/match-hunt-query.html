@@ -3,15 +3,31 @@
 {{- $label := "Hunt Template" -}}
 {{- $matched := false -}}
 
-{{- if findRE `(fortinet|fortigate|fortiweb|forticlient|fortios|fortimanager|fortianalyzer)` $text -}}
+{{- if findRE `(veeam|hyper-v|hyperv)` $text -}}
+  {{- $url = "/hunting/templates/veeam-hyperv-backup-exposure-report/" -}}
+  {{- $label = "Veeam/Hyper-V KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(palo alto|pan-os|globalprotect|panorama|expedition)` $text -}}
+  {{- $url = "/hunting/templates/palo-alto-globalprotect-edge-exposure-report/" -}}
+  {{- $label = "Palo Alto KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(zscaler|netskope|stagent)` $text -}}
+  {{- $url = "/hunting/templates/zscaler-netskope-sase-exposure-report/" -}}
+  {{- $label = "SASE Agent KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(ubiquiti|\bunifi\b|edgeos|edgerouter|sonicwall|sonicos|netextender|\bf5\b.*big-i[pq]|big-ip|big-iq|juniper|junos)` $text -}}
+  {{- $url = "/hunting/templates/unifi-f5-sonicwall-edge-exposure-report/" -}}
+  {{- $label = "UniFi/Edge KQL" -}}
+  {{- $matched = true -}}
+{{- else if findRE `(fortinet|fortigate|fortiweb|forticlient|fortios|fortimanager|fortianalyzer|fortiproxy|fortimail|fortisiem)` $text -}}
   {{- $url = "/hunting/templates/fortinet-forticlient-edge-exposure-report/" -}}
   {{- $label = "Fortinet KQL" -}}
   {{- $matched = true -}}
-{{- else if findRE `(cisco|anyconnect|secure firewall|ios xe|catalyst)` $text -}}
+{{- else if findRE `(\bcisco\b|anyconnect|secure client|secure firewall|ios xe|ios xr|catalyst|meraki|nx-os)` $text -}}
   {{- $url = "/hunting/templates/cisco-secure-client-edge-exposure-report/" -}}
   {{- $label = "Cisco KQL" -}}
   {{- $matched = true -}}
-{{- else if findRE `(ivanti|pulse secure|connect secure|mobileiron|landesk)` $text -}}
+{{- else if findRE `(ivanti|pulse secure|connect secure|mobileiron|landesk|epmm)` $text -}}
   {{- $url = "/hunting/templates/ivanti-epm-vpn-exposure-report/" -}}
   {{- $label = "Ivanti KQL" -}}
   {{- $matched = true -}}
@@ -19,7 +35,7 @@
   {{- $url = "/hunting/templates/citrix-workspace-netscaler-exposure-report/" -}}
   {{- $label = "Citrix KQL" -}}
   {{- $matched = true -}}
-{{- else if findRE `(vmware|esxi|vcenter|vmtools)` $text -}}
+{{- else if findRE `(vmware|esxi|vcenter|vsphere|vmtools|broadcom.*(esxi|vcenter|nsx))` $text -}}
   {{- $url = "/hunting/templates/vmware-broadcom-exposure-report/" -}}
   {{- $label = "VMware KQL" -}}
   {{- $matched = true -}}

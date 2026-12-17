@@ -11,11 +11,11 @@ Email (SMTP) was built with zero built-in security—anyone can claim to be any 
 
 ```mermaid
 flowchart LR
-    A[Sending Server] -->|1. Look up MX| B[Recipient DNS]
-    A -->|2. SMTP + TLS| C[Receiving Server]
-    C -->|3. Check SPF, DKIM, DMARC, PTR| D[Sender DNS]
-    D -->|4. Pass / Fail / Policy| C
-    C -->|5. Deliver / Junk / Reject| E[Mailbox]
+    A["Sending Server"] -->|"1. Look up MX"| B["Recipient DNS"]
+    A -->|"2. SMTP + TLS"| C["Receiving Server"]
+    C -->|"3. Check SPF, DKIM, DMARC, PTR"| D["Sender DNS"]
+    D -->|"4. Pass / Fail / Policy"| C
+    C -->|"5. Deliver / Junk / Reject"| E["Mailbox"]
 ```
 
 1. **Routing**: Sender looks up the recipient's `MX` record to find where to deliver the mail.
