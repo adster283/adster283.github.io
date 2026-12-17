@@ -1214,7 +1214,12 @@
       if (metrics.length > 0) lines.push(`• Scores: ${metrics.join(" | ")}`);
       if (statusParts.length > 0) lines.push(`• Status: ${statusParts.join(" · ")}`);
       if (cve) {
-        lines.push(`• Hunt KQL: ${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(cve)}`);
+        lines.push(`• Hunt IOCs (Post-Exploitation): ${window.location.origin}/hunting/builder/?cve=${encodeURIComponent(cve)}`);
+      }
+      const tplUrl = (d.briefTplUrl || "").trim();
+      const tplLabel = (d.briefTplLabel || "Related Software KQL").trim();
+      if (tplUrl) {
+        lines.push(`• Hunt Related Software (${tplLabel}): ${window.location.origin}${tplUrl}`);
       }
 
       const text = lines.join("\n");
