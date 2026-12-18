@@ -60,6 +60,54 @@
       {{ end }}
     </div>
 
+    {{ if $isTemplate }}
+    <!-- Dead-Simple Inline Template Customizer (Optional: tweak platform, tenancy, output detail, or open full KQL builder) -->
+    <details class="tpl-customizer" id="tpl-customizer" data-builder-preset="{{ .Params.builderPreset | default "" }}" data-title="{{ .Title }}">
+      <summary class="tpl-customizer-summary">
+        <span>⚙ Customize Query Output, Tenancy or Platform <span class="metric-dim">(optional — default query below is ready to copy)</span></span>
+        <span class="drawer-chevron">▾</span>
+      </summary>
+      <div class="tpl-customizer-body">
+        <div class="tpl-customizer-row">
+          <div class="tpl-ctrl-group">
+            <span class="mono tpl-ctrl-label">Platform</span>
+            <div class="mini-tabs" role="group" aria-label="Platform">
+              <button type="button" class="mini-tab active" data-tc-plat="xdr">Defender XDR</button>
+              <button type="button" class="mini-tab" data-tc-plat="sentinel">Sentinel</button>
+            </div>
+          </div>
+          <div class="tpl-ctrl-group">
+            <span class="mono tpl-ctrl-label">Tenancy</span>
+            <div class="mini-tabs" role="group" aria-label="Tenancy">
+              <button type="button" class="mini-tab active" data-tc-tenant="single">Single-Tenant</button>
+              <button type="button" class="mini-tab" data-tc-tenant="multi">Multi-Tenant</button>
+            </div>
+          </div>
+          <div class="tpl-ctrl-group">
+            <span class="mono tpl-ctrl-label">Output Detail</span>
+            <div class="mini-tabs" role="group" aria-label="Output Detail">
+              <button type="button" class="mini-tab active" data-tc-detail="default" title="Original opinionated template output">Default</button>
+              <button type="button" class="mini-tab" data-tc-detail="quick" title="Minimal DeviceName + Tenancy + Versions/CVEs list">Quick List</button>
+              <button type="button" class="mini-tab" data-tc-detail="summary" title="PriorityTier + plain-English TriageSummary + Top 15 CVEs">Triage Summary</button>
+              <button type="button" class="mini-tab" data-tc-detail="full" title="Full investigation columns">Full Dump</button>
+            </div>
+          </div>
+        </div>
+        <div class="tpl-customizer-row" style="margin-top:0.55rem; justify-content:space-between;">
+          <label class="mono" style="font-size:0.76rem; display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;">
+            <input type="checkbox" id="tc-add-network"> + Add Optional Inbound Exposure &amp; Notable Open Ports (7d <code>DeviceNetworkEvents</code>)
+          </label>
+          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="tc-copy-custom" class="btn-solid" style="padding:0.28rem 0.68rem; font-size:0.75rem;">⎘ Copy Customized KQL</button>
+            <button type="button" id="tc-reset" class="mini-tab">Reset</button>
+            <a id="tc-open-builder" class="btn-outline" style="padding:0.28rem 0.68rem; font-size:0.75rem;" href="{{ "/hunting/builder/" | relURL }}{{ with .Params.builderPreset }}?tech={{ . }}{{ end }}">⚡ Open in Full Builder ↗</a>
+          </div>
+        </div>
+        <div id="tc-status" class="metric-dim mono" style="font-size:0.72rem; margin-top:0.45rem;"></div>
+      </div>
+    </details>
+    {{ end }}
+
     {{ .Content }}
 
     {{ with .Params.tags }}
@@ -77,4 +125,8 @@
   </aside>
   {{ end }}
 </div>
+{{ if $isTemplate }}
+{{ $tcJs := resources.Get "js/template-customizer.js" | minify | fingerprint }}
+<script defer src="{{ $tcJs.RelPermalink }}" integrity="{{ $tcJs.Data.Integrity }}"></script>
+{{ end }}
 {{ end }}

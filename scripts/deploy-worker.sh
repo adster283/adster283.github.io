@@ -31,26 +31,27 @@ if [ "$DEPLOY_WORKER" = "true" ]; then
     cat "$TMP_LOG"
     echo "[+] Deployed Cloudflare Worker successfully."
 
-    # Independently sync Worker secrets (failure of one does not block the other)
-    if [ -n "${OTX_API_KEY:-}" ]; then
-      if printf '%s' "$OTX_API_KEY" | npx --yes wrangler@4 secret put OTX_API_KEY --config "$WRANGLER_CONFIG" >/dev/null 2>&1; then
-        echo "[+] Synced OTX_API_KEY to Cloudflare Worker."
+    # Independently sync Worker secrets (failure or omission of one never blocks the rest)
+    sync_secret() {
+      local secret_name="$1"
+      local secret_val="${!secret_name:-}"
+      if [ -n "$secret_val" ]; then
+        if printf '%s' "$secret_val" | npx --yes wrangler@4 secret put "$secret_name" --config "$WRANGLER_CONFIG" >/dev/null 2>&1; then
+          echo "[+] Synced ${secret_name} to Cloudflare Worker."
+        else
+          echo "::warning::Failed to sync ${secret_name} to Cloudflare Worker; continuing in fail-safe mode."
+        fi
       else
-        echo "::warning::Failed to sync OTX_API_KEY to Cloudflare Worker; continuing."
+        echo "[*] ${secret_name} not set; skipping (source will degrade gracefully to fallback links)."
       fi
-    else
-      echo "[*] OTX_API_KEY not set; skipping Worker OTX secret sync."
-    fi
+    }
 
-    if [ -n "${ABUSECH_AUTH_KEY:-}" ]; then
-      if printf '%s' "$ABUSECH_AUTH_KEY" | npx --yes wrangler@4 secret put ABUSECH_AUTH_KEY --config "$WRANGLER_CONFIG" >/dev/null 2>&1; then
-        echo "[+] Synced ABUSECH_AUTH_KEY to Cloudflare Worker."
-      else
-        echo "::warning::Failed to sync ABUSECH_AUTH_KEY to Cloudflare Worker; continuing."
-      fi
-    else
-      echo "[*] ABUSECH_AUTH_KEY not set; skipping Worker ThreatFox secret sync."
-    fi
+    sync_secret OTX_API_KEY
+    sync_secret ABUSECH_AUTH_KEY
+    sync_secret VIRUSTOTAL_API_KEY
+    sync_secret ABUSEIPDB_API_KEY
+    sync_secret IPINFO_TOKEN
+    sync_secret METADEFENDER_API_KEY
   else
     cat "$TMP_LOG"
     echo "::warning::Cloudflare Worker deploy failed (token, subdomain, or API issue). Continuing build in fail-safe mode."

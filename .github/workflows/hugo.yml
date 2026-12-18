@@ -55,6 +55,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
           ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          ABUSEIPDB_API_KEY: ${{ secrets.ABUSEIPDB_API_KEY }}
+          IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN }}
+          METADEFENDER_API_KEY: ${{ secrets.METADEFENDER_API_KEY }}
           DEPLOY_WORKER: ${{ github.event_name != 'schedule' }}
         run: |
           chmod +x ./scripts/deploy-worker.sh

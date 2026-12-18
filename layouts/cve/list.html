@@ -94,6 +94,10 @@
     <p>Look up <strong>any CVE</strong> — even brand-new vendor advisories (Broadcom/VMware, Cisco, Fortinet, Microsoft, Palo Alto) not yet on the homepage. Fetches live CVE.org CNA + NVD records, affected products &amp; fixed versions, CVSS vector breakdown, EPSS, IOCs, PoCs, and generates Defender XDR / Sentinel KQL on demand.</p>
   </div>
 
+  <div class="privacy-banner privacy-live" style="margin-bottom:1rem;">
+    <strong>🌐 Data &amp; Privacy Disclosure:</strong> Only the public <strong>CVE ID</strong> is sent to the secnotes Cloudflare Worker (which aggregates CVE.org, NVD, GHSA, Shodan CVEDB, EPSS, OTX &amp; ThreatFox). <strong>Storage:</strong> Cached temporarily at the Cloudflare edge (30m); your "Mark Not Vulnerable" status is saved only in this browser's local cache.
+  </div>
+
   <!-- Instant Any-CVE Search Bar -->
   <div class="cve-hero-input" style="margin-bottom:1.15rem;">
     <div class="cve-hero-row">

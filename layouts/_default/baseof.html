@@ -3,20 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' {{ with site.Params.iocProxyURL }}{{ . }} {{ end }}https://cloudflare-dns.com https://rdap.org https://api.first.org https://api.github.com https://raw.githubusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>{{ if .IsHome }}{{ .Site.Title }} — Security Guides, KQL Hunting & KEV Feed{{ else }}{{ .Title }} · {{ .Site.Title }}{{ end }}</title>
   <meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ with .Summary }}{{ . | plainify | truncate 160 }}{{ else }}{{ .Site.Params.tagline }}{{ end }}{{ end }}">
   <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }} RSS" href="{{ "/index.xml" | relURL }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script>
-    (function(){
-      var saved = localStorage.getItem("secnotes-theme");
-      if (saved === "light" || saved === "dark") {
-        document.documentElement.setAttribute("data-theme", saved);
-      }
-    })();
-  </script>
+  {{ $themeJs := resources.Get "js/theme-init.js" | minify | fingerprint }}
+  <script src="{{ $themeJs.RelPermalink }}" integrity="{{ $themeJs.Data.Integrity }}"></script>
   {{ $css := resources.Get "css/main.css" | minify | fingerprint }}
   <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
 </head>
@@ -86,7 +82,8 @@
         <a href="{{ "/docs/" | relURL }}">Docs</a>
         <a href="{{ "/tags/" | relURL }}">Tags</a>
         <a href="{{ "/index.xml" | relURL }}">RSS</a>
-        <a href="{{ .Site.Params.repoURL }}" target="_blank" rel="noopener">GitHub</a>
+        <button type="button" id="welcome-reopen" class="footer-link-btn">About</button>
+        <a href="{{ .Site.Params.repoURL }}" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>
@@ -149,31 +146,74 @@
     </div>
   </div>
 
+  <!-- First-Visit Welcome Modal -->
+  <div id="welcome-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Welcome to secnotes">
+    <div class="search-dialog welcome-dialog">
+      <div class="hunt-picker-head">
+        <div>
+          <span class="badge badge-accent">🔒 OPEN-SOURCE · PRIVACY-FRIENDLY SOC WORKBENCH</span>
+          <h2 class="hunt-picker-title" style="margin-top:0.45rem;">Welcome to ~/secnotes</h2>
+          <p class="hunt-picker-sub">A fast, static threat-intelligence radar, KQL hunting workbench, and analyst toolkit built for security teams.</p>
+        </div>
+        <button type="button" id="welcome-close" class="icon-btn" aria-label="Close welcome">×</button>
+      </div>
+      <div class="welcome-grid">
+        <div class="welcome-item">
+          <strong>⌘K Command Palette</strong>
+          <p>Press <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> or <kbd>/</kbd> anywhere to search docs, templates, or paste any <code>CVE</code>, IP, domain, or file hash for instant triage.</p>
+        </div>
+        <div class="welcome-item">
+          <strong>⚡ Live CVE → KQL, Versions &amp; IOCs</strong>
+          <p>Click any CVE (or look up brand-new ones) to pull CVE.org/NVD affected versions, EPSS, OTX/ThreatFox IOCs, and tailored Defender XDR / Sentinel KQL.</p>
+        </div>
+        <div class="welcome-item">
+          <strong>✓ Hide Verified / Non-Applicable CVEs</strong>
+          <p>Inside any CVE overview, mark non-applicable advisories as verified to hide them from your live dashboard while keeping them searchable via <kbd>⌘K</kbd>.</p>
+        </div>
+        <div class="welcome-item">
+          <strong>🔒 Privacy-First by Design</strong>
+          <p><strong>We collect no analytics, accounts, or personal info.</strong> Offline tools (email analyzer, SecChef, regex, IOC extractor, file hashing) run 100% on your device; live lookups disclose exactly what query leaves your browser. Local preferences live only in browser cache.</p>
+        </div>
+      </div>
+      <div class="welcome-footer">
+        <a href="{{ "/docs/" | relURL }}" class="btn-outline" id="welcome-docs-link">📖 Read Quick Handbook</a>
+        <button type="button" id="welcome-start" class="btn-solid">Got it — Open Dashboard →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Verified / Suppressed CVEs Archive Modal -->
+  <div id="verified-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Verified and hidden CVEs">
+    <div class="search-dialog hunt-picker-dialog">
+      <div class="hunt-picker-head">
+        <div>
+          <span class="badge badge-accent">✓ VERIFIED / NOT VULNERABLE ARCHIVE</span>
+          <h3 class="hunt-picker-title">Hidden Dashboard CVEs</h3>
+          <p class="hunt-picker-sub">Stored locally in this browser's cache only (clearing cache or switching devices resets this list). Hidden CVEs remain 100% searchable via <kbd>⌘K</kbd>.</p>
+        </div>
+        <button type="button" id="verified-close" class="icon-btn" aria-label="Close">×</button>
+      </div>
+      <div id="verified-list" class="verified-list"></div>
+      <div class="verified-modal-footer">
+        <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+          <button type="button" id="verified-export" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↓ Export JSON</button>
+          <button type="button" id="verified-import-btn" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↑ Import JSON</button>
+          <input type="file" id="verified-import-file" accept=".json,application/json" class="is-hidden">
+        </div>
+        <button type="button" id="verified-restore-all" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↩ Restore All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-Blocking New CVE (<1h) Toast Notification -->
+  <div id="new-cve-toast" class="new-cve-toast is-hidden" role="status" aria-live="polite"></div>
+
   {{ $js := resources.Get "js/main.js" | minify | fingerprint }}
   <script defer src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>
 
   {{ if .Store.Get "hasMermaid" }}
-  <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-    const blocks = Array.from(document.querySelectorAll('.mermaid'));
-    blocks.forEach((el) => el.setAttribute('data-source', el.textContent));
-    const renderDiagrams = async (theme) => {
-      try {
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: theme === 'light' ? 'default' : 'dark',
-          securityLevel: 'loose'
-        });
-        for (const el of blocks) {
-          el.removeAttribute('data-processed');
-          el.textContent = el.getAttribute('data-source');
-        }
-        await mermaid.run({ nodes: blocks });
-      } catch (_) {}
-    };
-    renderDiagrams(document.documentElement.getAttribute('data-theme') || 'dark');
-    window.addEventListener('secnotes:themechange', (e) => renderDiagrams(e.detail.theme));
-  </script>
+  {{ $mermaidJs := resources.Get "js/mermaid-init.js" | minify | fingerprint }}
+  <script type="module" src="{{ $mermaidJs.RelPermalink }}" integrity="{{ $mermaidJs.Data.Integrity }}"></script>
   {{ end }}
 </body>
 </html>

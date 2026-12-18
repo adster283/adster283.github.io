@@ -1,10 +1,10 @@
 ---
-title: "IP & Domain Threat Triage"
+title: "Unified IOC & File Hash Triage"
 layout: "ip-domain"
+weight: 2
 icon: "🔍"
 privacy: "live"
-privacyNote: "Queries Worker + RDAP/DoH"
-weight: 5
-summary: "Instant analyst triage tags (Popular Site, Country, Young Domain, Malicious, Scanner, Open Ports/CVEs) backed by OTX, ThreatFox, URLhaus, Shodan InternetDB, GreyNoise & RDAP + 1-click KQL sweep."
-tags: ["Threat Intel", "IP", "Domain", "RDAP", "Shodan", "OTX", "KQL"]
+privacyNote: "Live Lookup (IOC / Hash Only · Files Stay Local)"
+summary: "Unified IP, Domain, URL & File Hash triage across VirusTotal, AbuseIPDB, IPinfo (+ ipwho.is backup), OPSWAT MetaDefender, MalwareBazaar, OTX, ThreatFox, URLhaus, URLScan, Shodan & GreyNoise — plus local drag-and-drop file hashing and 1-click KQL sweeps."
+tags: ["ip", "domain", "hash", "virustotal", "abuseipdb", "ipinfo", "malwarebazaar", "triage"]
 ---

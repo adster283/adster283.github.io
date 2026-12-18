@@ -498,22 +498,56 @@
     setInterval(updateFreshnessPills, 60000);
   }
 
-  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip
+  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip + Verified CVE Suppression
+  const VERIFIED_CVES_KEY = "secnotes-verified-cves-v1";
+  const getVerifiedCves = () => {
+    try {
+      const o = JSON.parse(localStorage.getItem(VERIFIED_CVES_KEY) || "{}");
+      return o && typeof o === "object" ? o : {};
+    } catch (_) { return {}; }
+  };
+  const saveVerifiedCves = (m) => {
+    try { localStorage.setItem(VERIFIED_CVES_KEY, JSON.stringify(m)); } catch (_) {}
+  };
+  const getItemCveId = (el) => {
+    const link = el.querySelector(".kev-cve");
+    const txt = link ? link.textContent.trim().toUpperCase() : "";
+    return /^CVE-\d{4}-\d{4,7}$/.test(txt) ? txt : "";
+  };
+
   const kevModeBtns = document.querySelectorAll("[data-kev-mode]");
   const kevHomeItems = Array.from(document.querySelectorAll(".kev-home-item"));
   const cvssFilterBtns = document.querySelectorAll("[data-cvss-filter]");
   const cvssNoBrowsersBtn = document.querySelector("[data-cvss-nobrowsers]");
   const cvssHomeItems = Array.from(document.querySelectorAll(".cvss-home-item"));
+  const verifiedHiddenPill = document.getElementById("verified-hidden-pill");
 
   let activeKevMode = (document.querySelector("[data-kev-mode].active")?.dataset.kevMode) || "fresh";
   let activeCvssMode = "all";
   let hideBrowsers = false;
   let activeVendorFilter = "all"; // "all" | "cloud" | "<vendorKey>"
 
+  const syncVerifiedPill = () => {
+    if (!verifiedHiddenPill) return;
+    const count = Object.keys(getVerifiedCves()).length;
+    if (count > 0) {
+      verifiedHiddenPill.textContent = `✓ ${count} verified hidden · Manage`;
+      verifiedHiddenPill.classList.remove("is-hidden");
+    } else {
+      verifiedHiddenPill.classList.add("is-hidden");
+    }
+  };
+
   const applyHomeKevFilters = () => {
     if (kevHomeItems.length === 0) return;
+    const verified = getVerifiedCves();
     let visible = 0;
     kevHomeItems.forEach((item) => {
+      const cveId = getItemCveId(item);
+      if (cveId && verified[cveId]) {
+        item.classList.add("is-hidden");
+        return;
+      }
       const isFresh = item.dataset.fresh === "true";
       const isNcsc = item.dataset.ncsc === "true";
       const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
@@ -542,8 +576,14 @@
 
   const applyHomeCvssFilters = () => {
     if (cvssHomeItems.length === 0) return;
+    const verified = getVerifiedCves();
     let visible = 0;
     cvssHomeItems.forEach((item) => {
+      const cveId = getItemCveId(item);
+      if (cveId && verified[cveId]) {
+        item.classList.add("is-hidden");
+        return;
+      }
       const score = parseFloat(item.dataset.score || "0");
       const inKev = item.dataset.inkev === "true";
       const isBrowser = item.dataset.browser === "true";
@@ -572,6 +612,13 @@
     const emptyEl = document.getElementById("cvss-empty");
     if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
   };
+
+  // Apply verified CVE suppression on initial load
+  if (kevHomeItems.length > 0 || cvssHomeItems.length > 0) {
+    syncVerifiedPill();
+    applyHomeKevFilters();
+    applyHomeCvssFilters();
+  }
 
   const syncVendorStripUi = () => {
     document.querySelectorAll("[data-vendor-chip]").forEach((chip) => {
@@ -1128,12 +1175,15 @@
     if (!trimmed) return [];
     const actions = [];
 
-    // Extract one or more CVEs
+    // Extract one or more CVEs (including verified/hidden archive awareness)
+    const verifiedMap = getVerifiedCves();
     const cveMatches = Array.from(new Set((trimmed.toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || [])));
     if (cveMatches.length === 1) {
+      const vEntry = verifiedMap[cveMatches[0]];
+      const vTag = vEntry ? ` [✓ Verified: ${vEntry.reason || "Hidden"}]` : "";
       actions.push({
-        type: "ACTION",
-        title: `🔎 Live CVE Breakdown & KQL: ${cveMatches[0]}`,
+        type: vEntry ? "VERIFIED" : "ACTION",
+        title: `🔎 Live CVE Breakdown & KQL: ${cveMatches[0]}${vTag}`,
         summary: "Fetch live CVE.org CNA + NVD details, affected products & versions, CVSS vector, EPSS, IOCs & KQL",
         url: `/cve/?id=${encodeURIComponent(cveMatches[0])}`,
         external: false
@@ -1159,6 +1209,19 @@
         title: `🔎 Live CVE Deep-Dive: ${list[0]}`,
         summary: "Inspect full CVE.org / NVD breakdown, affected versions, and vendor advisories",
         url: `/cve/?id=${encodeURIComponent(list[0])}`,
+        external: false
+      });
+    }
+
+    // Detect MD5 / SHA-1 / SHA-256 file hash
+    const hexCandidate = trimmed.replace(/\s+/g, "");
+    if (/^[a-f0-9]{64}$|^[a-f0-9]{40}$|^[a-f0-9]{32}$/i.test(hexCandidate)) {
+      const algo = hexCandidate.length === 64 ? "SHA-256" : hexCandidate.length === 40 ? "SHA-1" : "MD5";
+      actions.push({
+        type: "ACTION",
+        title: `🔑 Triage ${algo} File Hash (VirusTotal · MalwareBazaar · MetaDefender)`,
+        summary: `Look up ${hexCandidate.slice(0, 24)}… across multi-AV feeds, sandboxes & generate hash KQL sweep`,
+        url: `/tools/ip-domain/?q=${encodeURIComponent(hexCandidate.toLowerCase())}`,
         external: false
       });
     }
@@ -1895,16 +1958,207 @@
     }, 30000);
   }
 
+  // 18. Verified / Suppressed CVEs Archive Modal Manager
+  const verifiedModal = document.getElementById("verified-modal");
+  const verifiedListEl = document.getElementById("verified-list");
+  const closeVerifiedModal = () => { if (verifiedModal) verifiedModal.classList.remove("open"); };
+  const renderVerifiedModal = () => {
+    if (!verifiedListEl) return;
+    const map = getVerifiedCves();
+    const entries = Object.entries(map).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
+    if (!entries.length) {
+      verifiedListEl.innerHTML = `<div class="metric-dim mono" style="padding:1rem; text-align:center;">No CVEs are currently hidden. Open any CVE deep-dive page and click <strong>✓ Mark Not Vulnerable</strong> to suppress it from your live home dashboard.</div>`;
+      return;
+    }
+    verifiedListEl.innerHTML = entries.map(([cveId, info]) => `
+      <div class="verified-row">
+        <div class="verified-row-main">
+          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+            <a class="kev-cve" href="/cve/?id=${encodeURIComponent(cveId)}">${escapeHtml(cveId)}</a>
+            <span class="badge badge-accent">${escapeHtml(info?.reason || "Verified")}</span>
+            ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
+          </div>
+          ${info?.title ? `<div class="metric-dim" style="font-size:0.78rem; margin-top:0.2rem;">${escapeHtml(info.title)}</div>` : ""}
+        </div>
+        <button type="button" class="mini-tab" data-restore-cve="${escapeHtml(cveId)}">↩ Restore</button>
+      </div>
+    `).join("");
+
+    verifiedListEl.querySelectorAll("[data-restore-cve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cur = getVerifiedCves();
+        delete cur[btn.dataset.restoreCve];
+        saveVerifiedCves(cur);
+        syncVerifiedPill();
+        applyHomeKevFilters();
+        applyHomeCvssFilters();
+        renderVerifiedModal();
+      });
+    });
+  };
+
+  if (verifiedHiddenPill && verifiedModal) {
+    verifiedHiddenPill.addEventListener("click", () => {
+      renderVerifiedModal();
+      verifiedModal.classList.add("open");
+    });
+    const vClose = document.getElementById("verified-close");
+    if (vClose) vClose.addEventListener("click", closeVerifiedModal);
+    verifiedModal.addEventListener("click", (e) => { if (e.target === verifiedModal) closeVerifiedModal(); });
+
+    const vRestoreAll = document.getElementById("verified-restore-all");
+    if (vRestoreAll) {
+      vRestoreAll.addEventListener("click", () => {
+        saveVerifiedCves({});
+        syncVerifiedPill();
+        applyHomeKevFilters();
+        applyHomeCvssFilters();
+        renderVerifiedModal();
+      });
+    }
+    const vExport = document.getElementById("verified-export");
+    if (vExport) {
+      vExport.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(getVerifiedCves(), null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "secnotes-verified-cves.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+    }
+    const vImportBtn = document.getElementById("verified-import-btn");
+    const vImportFile = document.getElementById("verified-import-file");
+    if (vImportBtn && vImportFile) {
+      vImportBtn.addEventListener("click", () => vImportFile.click());
+      vImportFile.addEventListener("change", async () => {
+        const file = vImportFile.files && vImportFile.files[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (parsed && typeof parsed === "object") {
+            const cur = getVerifiedCves();
+            Object.entries(parsed).forEach(([k, v]) => {
+              if (/^CVE-\d{4}-\d{4,7}$/i.test(k) && v && typeof v === "object") {
+                cur[k.toUpperCase()] = {
+                  reason: String(v.reason || "Imported Verified").slice(0, 80),
+                  title: String(v.title || "").slice(0, 120),
+                  at: String(v.at || new Date().toISOString())
+                };
+              }
+            });
+            saveVerifiedCves(cur);
+            syncVerifiedPill();
+            applyHomeKevFilters();
+            applyHomeCvssFilters();
+            renderVerifiedModal();
+          }
+        } catch (_) {}
+        vImportFile.value = "";
+      });
+    }
+  }
+
+  // 19. Non-Blocking New CVE (<1h) Toast Notification (30s auto-dismiss for unattended TVs + close button)
+  const toastEl = document.getElementById("new-cve-toast");
+  const briefBarForToast = document.getElementById("standup-brief-bar");
+  if (toastEl && briefBarForToast) {
+    try {
+      const TOAST_KEY = "secnotes-toasted-cves-v1";
+      const nowMs = Date.now();
+      const ONE_HOUR_MS = 3600000;
+      const seenRaw = JSON.parse(localStorage.getItem(TOAST_KEY) || "{}");
+      const seen = {};
+      Object.entries(seenRaw || {}).forEach(([k, ts]) => {
+        if (typeof ts === "number" && nowMs - ts < 86400000) seen[k] = ts;
+      });
+      const verified = getVerifiedCves();
+      const pool = JSON.parse(briefBarForToast.dataset.items || "[]");
+      const fresh1h = pool.filter((item) => {
+        if (!item || !item.cve || !item.publishedAt) return false;
+        if (verified[item.cve] || seen[item.cve]) return false;
+        const ts = Date.parse(item.publishedAt);
+        return !Number.isNaN(ts) && (nowMs - ts) >= 0 && (nowMs - ts) <= ONE_HOUR_MS;
+      });
+
+      if (fresh1h.length > 0) {
+        const top = fresh1h[0];
+        const moreCount = fresh1h.length - 1;
+        fresh1h.forEach((x) => { seen[x.cve] = nowMs; });
+        try { localStorage.setItem(TOAST_KEY, JSON.stringify(seen)); } catch (_) {}
+
+        const minsAgo = Math.max(1, Math.floor((nowMs - Date.parse(top.publishedAt)) / 60000));
+        const badgeTxt = top.inKev ? "CISA KEV" : top.cvss ? `CVSS ${top.cvss}` : "NEW <1H";
+        toastEl.innerHTML = `
+          <div class="new-cve-toast-head">
+            <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+              <span class="flash-pulse" aria-hidden="true"></span>
+              <span class="badge badge-danger">🚨 NEW CVE · ${minsAgo}m AGO</span>
+              <span class="badge badge-warn">${escapeHtml(badgeTxt)}</span>
+            </div>
+            <button type="button" id="new-cve-toast-close" class="icon-btn" style="width:24px;height:24px;" aria-label="Dismiss notification">×</button>
+          </div>
+          <div class="new-cve-toast-body">
+            <a class="kev-cve" href="/cve/?id=${encodeURIComponent(top.cve)}">${escapeHtml(top.cve)}</a>
+            <p>${escapeHtml(String(top.title || top.summary || "").slice(0, 125))}</p>
+            <div class="new-cve-toast-foot">
+              <a class="btn-solid" style="padding:0.25rem 0.6rem; font-size:0.75rem;" href="/cve/?id=${encodeURIComponent(top.cve)}">🔎 Inspect CVE &amp; KQL</a>
+              ${moreCount > 0 ? `<span class="metric-dim mono" style="font-size:0.72rem;">+${moreCount} more in last hour</span>` : `<span class="metric-dim mono" style="font-size:0.72rem;">Auto-closes in 30s</span>`}
+            </div>
+          </div>
+          <div class="new-cve-toast-bar"><div class="new-cve-toast-bar-fill"></div></div>
+        `;
+        toastEl.classList.remove("is-hidden");
+        const dismissToast = () => toastEl.classList.add("is-hidden");
+        const closeBtn = document.getElementById("new-cve-toast-close");
+        if (closeBtn) closeBtn.addEventListener("click", dismissToast);
+        setTimeout(dismissToast, 30000);
+      }
+    } catch (_) {}
+  }
+
+  // 20. First-Visit Welcome Modal (only when no prior browser state exists)
+  const welcomeModal = document.getElementById("welcome-modal");
+  const WELCOME_KEY = "secnotes-welcome-seen-v1";
+  const closeWelcome = () => {
+    if (welcomeModal) welcomeModal.classList.remove("open");
+    try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_) {}
+  };
+  if (welcomeModal) {
+    const hasPriorState = Boolean(
+      localStorage.getItem(WELCOME_KEY) ||
+      localStorage.getItem("secnotes-theme") ||
+      localStorage.getItem(VERIFIED_CVES_KEY) ||
+      localStorage.getItem("secnotes-tv-autorefresh")
+    );
+    if (!hasPriorState) {
+      setTimeout(() => welcomeModal.classList.add("open"), 280);
+    }
+    const wClose = document.getElementById("welcome-close");
+    const wStart = document.getElementById("welcome-start");
+    const wDocs = document.getElementById("welcome-docs-link");
+    const wReopen = document.getElementById("welcome-reopen");
+    if (wClose) wClose.addEventListener("click", closeWelcome);
+    if (wStart) wStart.addEventListener("click", closeWelcome);
+    if (wDocs) wDocs.addEventListener("click", () => { try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_) {} });
+    if (wReopen) wReopen.addEventListener("click", () => welcomeModal.classList.add("open"));
+    welcomeModal.addEventListener("click", (e) => { if (e.target === welcomeModal) closeWelcome(); });
+  }
+
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     const inInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
     if ((e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !inInput)) {
       e.preventDefault();
       if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
+      if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
+      if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
       openSearch();
     } else if (e.key === "Escape") {
       if (modal && modal.classList.contains("open")) closeSearch();
       if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
+      if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
+      if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
     }
   });
 })();

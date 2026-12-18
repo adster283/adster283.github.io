@@ -18,73 +18,176 @@
 {{ end }}
 
 <div class="cve-hunter-shell" id="cve-hunter" data-ioc-proxy="{{ site.Params.iocProxyURL | default "" }}" data-ioc-db="{{ "cve-iocs.json" | relURL }}">
-  <div class="page-header" style="margin-bottom:1.25rem;">
+  <div class="page-header" style="margin-bottom:1.1rem;">
     <div class="article-meta" style="margin-bottom:0.45rem;">
       <a href="{{ "/hunting/" | relURL }}" class="badge badge-cyan">← Hunting Queries</a>
       <a href="{{ "/cve/" | relURL }}" class="badge badge-muted">🔎 Live CVE Deep-Dive</a>
-      <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Software Exposure Templates</a>
-      <span class="badge badge-accent">⚡ SINGLE OR BULK CVE → IOC OR DEVICE KQL</span>
-      <span class="badge badge-muted" title="Sends only extracted CVE IDs to your Cloudflare Worker, GHSA, FIRST EPSS, Nuclei & PoC-in-GitHub">🌐 Live Lookup (CVE IDs only)</span>
+      <a href="{{ "/hunting/templates/" | relURL }}" class="badge badge-muted">Pre-Made Templates</a>
+      <span class="badge badge-accent">⚡ INTERACTIVE KQL QUERY BUILDER</span>
     </div>
-    <h1>CVE → KQL Builder (IOCs &amp; Affected Devices)</h1>
-    <p>Drop in a single CVE, a comma-separated list, or paste an entire security advisory. Switch in one click between <strong>Affected Devices Only</strong> (Defender TVM + installed software), <strong>IOC Hunt Only</strong> (IPs, domains, hashes, exploit paths &amp; alerts), or <strong>Combined</strong> — shareable for Defender XDR or Sentinel.</p>
+    <h1>Interactive KQL Query Builder</h1>
+    <p>Build tailored Defender XDR or Sentinel hunts for <strong>CVEs (auto-resolving affected software, fixed versions &amp; live IOCs)</strong>, <strong>any Software / Tech stack</strong>, or <strong>Post-Exploitation IOCs</strong>. Pick Single- or Multi-Tenant and choose your output detail: <strong>Quick List</strong>, <strong>Triage Summary</strong> (plain-English priority reason + Top 15 CVEs), or <strong>Full Dump</strong>.</p>
   </div>
 
-  <!-- Single / Comma / Advisory Input Box -->
+  <div class="privacy-banner privacy-live" style="margin-bottom:1rem;">
+    <strong>🌐 Data &amp; Privacy Disclosure:</strong> In <em>Software/Tech</em> and <em>IOCs Only</em> modes, KQL builds <strong>100% locally in your browser</strong>. In <em>CVE mode</em>, only the public <strong>CVE ID(s)</strong> are queried via the secnotes Cloudflare Worker (CVE.org, NVD, GHSA, EPSS, OTX, ThreatFox &amp; Nuclei) to auto-pull affected software versions and IOCs. Zero customer data is transmitted or stored.
+  </div>
+
+  <!-- Target Mode Tabs + Inputs -->
   <div class="cve-hero-input">
-    <div class="cve-hero-row">
-      <div class="cve-input-wrap">
-        <span class="cve-input-prompt">CVE://</span>
-        <input type="text"
-               id="kb-cve-input"
-               placeholder="CVE-2024-1709  or  CVE-2024-1709, CVE-2021-44228  or paste advisory text..."
-               autocomplete="off"
-               spellcheck="false"
-               aria-label="Enter one or more CVE numbers or paste advisory text">
+    <div class="builder-target-bar">
+      <span class="mono builder-step-label">1. TARGET:</span>
+      <div class="mini-tabs" role="group" aria-label="Search target type">
+        <button type="button" class="mini-tab active" data-target="cve">⚡ CVE(s) / Advisory</button>
+        <button type="button" class="mini-tab" data-target="tech">💻 Software / Tech</button>
+        <button type="button" class="mini-tab" data-target="ioc">🎯 IOCs Only</button>
       </div>
-      <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Generate KQL</button>
     </div>
 
-    <details class="cve-bulk-drawer" id="kb-bulk-drawer">
-      <summary>📋 Bulk Advisory Mode — paste a full advisory / email / bullet list to auto-extract all CVEs</summary>
-      <div class="cve-bulk-body">
-        <textarea id="kb-bulk-raw" rows="4" placeholder="Paste any NCSC NZ / CISA / vendor advisory, Patch Tuesday bulletin, or newline/comma list of CVEs (up to 15 unique CVEs merged into one KQL hunt)..."></textarea>
-        <div class="cve-bulk-actions">
-          <button type="button" id="kb-bulk-run" class="btn-solid" style="padding:0.35rem 0.78rem; font-size:0.78rem;">⚡ Extract CVEs &amp; Build Unified Hunt</button>
-          <button type="button" id="kb-bulk-clear" class="btn-outline" style="padding:0.35rem 0.78rem; font-size:0.78rem;">Clear</button>
-          <span id="kb-bulk-status" class="metric-dim mono" style="font-size:0.75rem;"></span>
+    <!-- TARGET A: CVE(s) -->
+    <div id="kb-panel-cve" style="margin-top:0.75rem;">
+      <div class="cve-hero-row">
+        <div class="cve-input-wrap">
+          <span class="cve-input-prompt">CVE://</span>
+          <input type="text"
+                 id="kb-cve-input"
+                 placeholder="CVE-2025-29927  or  CVE-2024-1709, CVE-2021-44228  or paste advisory text..."
+                 autocomplete="off"
+                 spellcheck="false"
+                 aria-label="Enter one or more CVE numbers or paste advisory text">
         </div>
+        <button type="button" id="kb-go-btn" class="btn-solid cve-go-btn">⚡ Build KQL</button>
       </div>
-    </details>
 
-    <div class="cve-hero-subbar">
-      <div class="cve-quick-chips">
+      <details class="cve-bulk-drawer" id="kb-bulk-drawer">
+        <summary>📋 Bulk Advisory Mode — paste a full advisory / email / bullet list to auto-extract up to 15 CVEs</summary>
+        <div class="cve-bulk-body">
+          <textarea id="kb-bulk-raw" rows="4" placeholder="Paste any NCSC NZ / CISA / vendor advisory, Patch Tuesday bulletin, or newline/comma list of CVEs..."></textarea>
+          <div class="cve-bulk-actions">
+            <button type="button" id="kb-bulk-run" class="btn-solid" style="padding:0.35rem 0.78rem; font-size:0.78rem;">⚡ Extract CVEs &amp; Build Unified Hunt</button>
+            <button type="button" id="kb-bulk-clear" class="btn-outline" style="padding:0.35rem 0.78rem; font-size:0.78rem;">Clear</button>
+            <span id="kb-bulk-status" class="metric-dim mono" style="font-size:0.75rem;"></span>
+          </div>
+        </div>
+      </details>
+
+      <div class="cve-quick-chips" style="margin-top:0.65rem;">
         <span class="metric-dim mono">Hot CVEs:</span>
         {{ range $hotCves }}
           {{ $hasBaked := isset $iocMap . }}
-          <button type="button" class="mini-tab" data-quick-cve="{{ . }}" title="{{ if $hasBaked }}Pre-cached IOCs/PoCs available{{ else }}Click to pull live IOCs{{ end }}">{{ . }}{{ if $hasBaked }} ●{{ end }}</button>
+          <button type="button" class="mini-tab" data-quick-cve="{{ . }}" title="{{ if $hasBaked }}Pre-cached IOCs/PoCs available{{ else }}Click to pull live affected versions & IOCs{{ end }}">{{ . }}{{ if $hasBaked }} ●{{ end }}</button>
         {{ end }}
       </div>
-      <div class="cve-hero-opts">
-        <div class="mini-tabs" role="group" aria-label="Query Mode">
-          <button type="button" class="mini-tab active" data-mode="both" title="Correlate affected devices + post-exploitation IOCs in one query">⚡ IOC + Devices</button>
-          <button type="button" class="mini-tab" data-mode="ioc" title="Post-exploitation IOCs, exploit paths & Defender alerts only">🎯 IOC Hunt</button>
-          <button type="button" class="mini-tab" data-mode="device" title="Affected devices via Defender TVM + installed software inventory only">💻 Affected Devices</button>
+    </div>
+
+    <!-- TARGET B: SOFTWARE / TECH -->
+    <div id="kb-panel-tech" class="is-hidden" style="margin-top:0.75rem;">
+      <div class="builder-tech-grid">
+        <div>
+          <label for="kb-tech-preset" class="mono builder-field-label">Quick Preset (Grouped Stacks &amp; Dedicated Tech)</label>
+          <select id="kb-tech-preset" class="tool-select">
+            <option value="custom">— Custom software / runtime —</option>
+            <optgroup label="Grouped All-in-One Stacks">
+              <option value="web-hosting-all">All Web Hosting &amp; Reverse Proxies (IIS, Apache, Nginx, Tomcat)</option>
+              <option value="web-runtimes-all">All Web App Runtimes (Python, Node.js, Next.js, .NET, PHP)</option>
+              <option value="vpn-all">All VPN &amp; Remote Access (Fortinet, Cisco, Palo Alto, Ivanti, Citrix, RMM)</option>
+            </optgroup>
+            <optgroup label="Dedicated Web &amp; App Tech">
+              <option value="iis">Microsoft IIS (w3wp.exe)</option>
+              <option value="apache">Apache HTTPD &amp; Tomcat</option>
+              <option value="nginx">Nginx / OpenResty</option>
+              <option value="python">Python (Django / FastAPI / Flask)</option>
+              <option value="nodejs">Node.js / Express</option>
+              <option value="nextjs">Next.js Framework</option>
+              <option value="dotnet">.NET / ASP.NET Core</option>
+              <option value="php">PHP Runtime</option>
+            </optgroup>
+            <optgroup label="Dedicated Infra, Edge &amp; Enterprise Apps">
+              <option value="fortinet">Fortinet / FortiClient</option>
+              <option value="cisco">Cisco Secure Client / AnyConnect</option>
+              <option value="paloalto">Palo Alto GlobalProtect</option>
+              <option value="ivanti">Ivanti / Pulse Secure</option>
+              <option value="citrix">Citrix Workspace / NetScaler</option>
+              <option value="adobe">Adobe Acrobat / Reader / ColdFusion</option>
+              <option value="vmware">VMware / Broadcom Tools</option>
+              <option value="veeam">Veeam Backup &amp; Replication</option>
+              <option value="rmm">RMM &amp; Remote Access (ScreenConnect, AnyDesk, TeamViewer)</option>
+              <option value="openssl">OpenSSL</option>
+              <option value="java">Java / OpenJDK / Log4j</option>
+            </optgroup>
+          </select>
         </div>
-        <div class="mini-tabs" role="group" aria-label="Platform">
-          <button type="button" class="mini-tab active" data-platform="xdr">Defender XDR</button>
-          <button type="button" class="mini-tab" data-platform="sentinel">Sentinel</button>
+        <div>
+          <label for="kb-tech-names" class="mono builder-field-label">Software Name Keywords (comma-separated)</label>
+          <input type="text" id="kb-tech-names" class="tool-input mono" placeholder="e.g. python, django, flask">
         </div>
-        <div class="mini-tabs" role="group" aria-label="Lookback">
-          <button type="button" class="mini-tab" data-lookback="7d">7d</button>
-          <button type="button" class="mini-tab active" data-lookback="30d">30d</button>
-          <button type="button" class="mini-tab" data-lookback="90d">90d</button>
+        <div>
+          <label for="kb-tech-bins" class="mono builder-field-label">Optional Binaries / Processes (comma-separated)</label>
+          <input type="text" id="kb-tech-bins" class="tool-input mono" placeholder="e.g. python.exe, python3, gunicorn">
         </div>
+      </div>
+      <div style="margin-top:0.55rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <button type="button" id="kb-tech-build" class="btn-solid" style="padding:0.38rem 0.85rem; font-size:0.8rem;">⚡ Generate Tech KQL</button>
+        <span class="metric-dim mono" style="font-size:0.74rem;">Lists affected versions, exposure, dynamic TriageSummary &amp; Top 15 Defender CVEs per matched device.</span>
+      </div>
+    </div>
+
+    <!-- TARGET C: IOCs ONLY -->
+    <div id="kb-panel-ioc" class="is-hidden" style="margin-top:0.75rem;">
+      <label for="kb-ioc-only-raw" class="mono builder-field-label">Paste Raw or Defanged IOCs (IPs, Domains, URLs, SHA256 / SHA1 / MD5 Hashes)</label>
+      <textarea id="kb-ioc-only-raw" rows="4" class="tool-textarea mono" placeholder="Paste any mix of IPs (185[.]220[.]101[.]45), domains (evil[.]example), URLs (hxxps://...), or file hashes..."></textarea>
+      <div style="margin-top:0.5rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <button type="button" id="kb-ioc-only-build" class="btn-solid" style="padding:0.38rem 0.85rem; font-size:0.8rem;">🎯 Generate IOC Sweep KQL</button>
+        <span id="kb-ioc-only-status" class="metric-dim mono" style="font-size:0.74rem;">100% local — nothing leaves your browser.</span>
+      </div>
+    </div>
+
+    <!-- STEP 2: PLATFORM, TENANCY, OUTPUT DETAIL & ENHANCEMENTS -->
+    <div class="builder-controls-panel">
+      <div class="builder-controls-row">
+        <div class="tpl-ctrl-group">
+          <span class="mono tpl-ctrl-label">2. OUTPUT DETAIL</span>
+          <div class="mini-tabs" role="group" aria-label="Output Detail Level">
+            <button type="button" class="mini-tab" data-detail="quick" title="Minimal DeviceName + Tenancy + Matched CVE/Version list">Quick List</button>
+            <button type="button" class="mini-tab active" data-detail="summary" title="PriorityTier + plain-English TriageSummary + Top 15 CVEs">Triage Summary</button>
+            <button type="button" class="mini-tab" data-detail="full" title="Full investigation dump with all signals & examples">Full Dump</button>
+          </div>
+        </div>
+        <div class="tpl-ctrl-group">
+          <span class="mono tpl-ctrl-label">PLATFORM</span>
+          <div class="mini-tabs" role="group" aria-label="Platform">
+            <button type="button" class="mini-tab active" data-platform="xdr">Defender XDR</button>
+            <button type="button" class="mini-tab" data-platform="sentinel">Sentinel</button>
+          </div>
+        </div>
+        <div class="tpl-ctrl-group">
+          <span class="mono tpl-ctrl-label">TENANCY</span>
+          <div class="mini-tabs" role="group" aria-label="Tenancy Scope">
+            <button type="button" class="mini-tab active" data-tenant="single">Single-Tenant</button>
+            <button type="button" class="mini-tab" data-tenant="multi">Multi-Tenant</button>
+          </div>
+        </div>
+        <div class="tpl-ctrl-group">
+          <span class="mono tpl-ctrl-label">LOOKBACK</span>
+          <div class="mini-tabs" role="group" aria-label="Lookback">
+            <button type="button" class="mini-tab" data-lookback="7d">7d</button>
+            <button type="button" class="mini-tab active" data-lookback="30d">30d</button>
+            <button type="button" class="mini-tab" data-lookback="90d">90d</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="builder-enhancements" id="kb-enhancements">
+        <span class="mono tpl-ctrl-label" style="margin-right:0.25rem;">3. INCLUDE:</span>
+        <label class="enh-check"><input type="checkbox" id="kb-opt-versions" checked> Software &amp; Version Checks</label>
+        <label class="enh-check"><input type="checkbox" id="kb-opt-topcves" checked> Top 15 Defender CVEs / Device</label>
+        <label class="enh-check"><input type="checkbox" id="kb-opt-iocs" checked> Post-Exploit IOCs &amp; Alerts</label>
+        <label class="enh-check" title="Optional 7-day DeviceNetworkEvents join scoped to matched devices — catches NATed public inbound traffic and notable/non-standard open ports"><input type="checkbox" id="kb-opt-net"> Inbound Exposure &amp; Open Ports <span class="metric-dim">(7d, optional)</span></label>
       </div>
     </div>
   </div>
 
-  <!-- Live Intel & Discovered IOCs Summary Strip -->
+  <!-- Live Intel & Discovered Affected Products / IOCs Summary Strip -->
   <div id="kb-intel-card" class="cve-intel-card is-hidden"></div>
 
   <!-- Live KQL Output IDE -->
@@ -92,18 +195,18 @@
     <div class="builder-ide-header">
       <div class="builder-ide-file">
         <span class="status-dot"></span>
-        <span id="kb-filename">Enter one or more CVEs above to generate your IOC hunt query</span>
+        <span id="kb-filename">Enter a CVE, choose a software preset, or paste IOCs above</span>
       </div>
       <div class="builder-ide-stats">
         <span class="badge badge-cyan" id="kb-stat-lines">0 lines</span>
-        <span class="badge badge-muted" id="kb-stat-platform">Defender XDR · 30d</span>
+        <span class="badge badge-muted" id="kb-stat-platform">Defender XDR · Single-Tenant · Triage Summary · 30d</span>
       </div>
     </div>
 
     <div class="builder-ide-toolbar">
       <button type="button" id="kb-copy" class="btn-solid">⎘ Copy KQL</button>
       <button type="button" id="kb-download" class="btn-outline">↓ Download .kql</button>
-      <button type="button" id="kb-share" class="btn-outline" title="Copy shareable link with CVE(s), platform, and lookback">🔗 Copy Share Link</button>
+      <button type="button" id="kb-share" class="btn-outline" title="Copy shareable link with target, options, platform, and tenancy">🔗 Copy Share Link</button>
       <div class="cve-pivot-links" id="kb-pivots"></div>
     </div>
 
@@ -112,9 +215,9 @@
     </div>
   </div>
 
-  <!-- Optional Collapsed Drawer: Only if you want to drop in extra IOCs from an advisory -->
-  <details class="cve-extra-drawer">
-    <summary>+ Paste extra IOCs from an advisory / OTX / ticket (optional)</summary>
+  <!-- Optional Collapsed Drawer: Merge extra IOCs into CVE/Tech queries -->
+  <details class="cve-extra-drawer" id="kb-extra-drawer">
+    <summary>+ Merge extra IOCs from an advisory / OTX / ticket into the query above (optional)</summary>
     <div class="cve-extra-body">
       <textarea id="kb-extra-raw" rows="2" placeholder="Paste any raw or defanged IPs (1.2.3[.]4), URLs (hxxps://...), domains, SHA256/MD5 hashes — auto-extracted straight into the KQL above..."></textarea>
       <div style="display:flex; gap:0.5rem; margin-top:0.5rem; align-items:center;">

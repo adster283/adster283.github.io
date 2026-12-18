@@ -1,9 +1,9 @@
 ---
 title: "Site Docs & Quick-Start Guide"
-description: "Everything included in secnotes and how to use each feature — Threat Radar, Priority Infra highlights, 1-Click CVE/Bulk KQL Hunting, User Investigations, Privacy-First SOC Tools, Guides, and Command Palette shortcuts."
+description: "Everything included in secnotes and how to use each feature — Threat Radar, Verified CVE Suppression, Interactive KQL Builder, Grouped & Dedicated Templates, Unified IOC & File Hash Triage, Privacy-First SOC Tools, and Security Hardening."
 ---
 
-Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built for security analysts and engineers. Read this page top-to-bottom in ~2 minutes to learn every feature built into the site.
+Welcome to **secnotes** — an open-source, static, privacy-friendly threat intelligence radar and SOC workbench. **We collect zero analytics, accounts, or personal information**, and wherever possible everything executes 100% locally in your browser.
 
 ---
 
@@ -11,11 +11,11 @@ Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built fo
 
 | Section | URL | What It's For |
 | --- | --- | --- |
-| **Threat Radar (Home)** | [`/`](/) | Live CISA KEVs (48h fresh), NCSC NZ advisories, Critical CVEs (CVSS 9.5+), EPSS scores, priority infra highlights, breach news & ransomware leaks |
-| **Live CVE Deep-Dive** | [`/cve/`](/cve/) | Look up **any CVE** live (even brand-new vendor advisories not yet on the homepage) → affected products & fixed versions, CVSS vector breakdown, EPSS, KEV/SSVC, IOCs, PoCs & ready-to-run KQL |
-| **Hunting & KQL Catalog** | [`/hunting/`](/hunting/) | 28+ ready-to-paste Defender XDR / Sentinel KQL queries: Software Exposure Reports, **User Investigation Templates**, and Threat Hunts |
-| **CVE → IOC KQL Builder** | [`/hunting/builder/`](/hunting/builder/) | Drop in 1 CVE, a comma list, or a **full security advisory** → pulls live OTX, ThreatFox, Nuclei, PoC-in-GitHub & EPSS into one shareable KQL hunt |
-| **Analyst Tools** | [`/tools/`](/tools/) | 6 everyday SOC utilities (3 **100% local in-browser**, 3 **live DNS/Cert/Threat lookups** with explicit disclosure) |
+| **Threat Radar (Home)** | [`/`](/) | Live CISA KEVs (48h fresh), NCSC NZ advisories, Critical CVEs (CVSS 9.5+), EPSS scores, priority infra tints, 1-hour New CVE toasts, breach news & ransomware leaks |
+| **Live CVE Deep-Dive** | [`/cve/`](/cve/) | Look up **any CVE** live → affected products & fixed versions, CVSS vector breakdown, EPSS, KEV/SSVC, IOCs, PoCs, KQL & **Mark Not Vulnerable / Verified** suppression |
+| **Interactive KQL Builder** | [`/hunting/builder/`](/hunting/builder/) | Build tailored Defender XDR or Sentinel KQL for **CVEs** (auto-resolves affected tech/versions + IOCs), **Software/Tech** presets, or **IOCs** — with Single/Multi-Tenant & Quick/Summary/Full output levels |
+| **Hunting & KQL Templates** | [`/hunting/templates/`](/hunting/templates/) | 34+ ready-to-paste grouped + dedicated Exposure Reports & User Investigation Templates — each with an optional inline **⚙ Customize Output & Tenancy** bar |
+| **Analyst Tools** | [`/tools/`](/tools/) | 7 everyday SOC utilities (4 **100% local in-browser**, 3 **live lookups** with explicit data & caching disclosure) |
 | **Technical Guides** | [`/guides/`](/guides/) | Deep field guides (*Everything Email* & *Malware Analysis*) with Mermaid diagrams and Focus Mode |
 | **Useful Resources** | [`/wiki/`](/wiki/) | Searchable, starred directory of free & open-source threat intel, KQL repos, sandboxes, DFIR & NZ cyber links |
 | **CISA KEV & NCSC NZ** | [`/kev/`](/kev/) | Full searchable/filterable KEV + NCSC NZ table with EPSS ≥ 10%, Ransomware, and Priority Infra filters |
@@ -26,80 +26,72 @@ Welcome to **secnotes** — a fast, static, privacy-first SOC workbench built fo
 
 Press **`Ctrl+K`** (Windows/Linux), **`⌘K`** (macOS), or **`/`** from anywhere on the site to open the Command Palette.
 
-- **Instant search:** Search across all Tools, Guides, KQL Templates, User Investigations, Wiki resources, and live KEVs. Use `↑` / `↓` and `Enter` to jump straight there.
+- **Instant search:** Search across all Tools, Guides, KQL Templates, User Investigations, Wiki resources, and live KEVs — including CVEs you marked as verified/hidden!
 - **Smart SOC actions (auto-detected as you type):**
-  - Type or paste **`CVE-2026-22719`** (any CVE — even brand-new vendor advisories not in our local snapshot!) → instant jump to **🔎 Live CVE Breakdown & KQL** (or paste multiple CVEs for **⚡ Bulk Hunt**)
-  - Type or paste an **IPv4 address** (raw or defanged `1[.]2[.]3[.]4`) → instant jump to **🔍 IP & Domain Threat Triage**
-  - Type or paste a **domain name** → instant jumps to **🔍 Domain Triage** and **🛡 Email DNS Audit**
+  - **Single or Multiple CVEs** (`CVE-2026-22719`) → instant jump to **🔎 Live CVE Deep-Dive** or **⚡ Bulk KQL Builder**
+  - **MD5 / SHA-1 / SHA-256 File Hash** → instant jump to **🔑 Unified IOC & File Hash Triage**
+  - **IPv4 address** (raw or defanged `1[.]2[.]3[.]4`) → instant jump to **🔍 Unified IOC Triage**
+  - **Domain name** → instant jumps to **🔍 Domain Triage**, **🛡 Email DNS Audit**, and **🔐 Cert & Lookalike Recon**
 
 ---
 
-## 3. Homepage Threat Radar & Priority Infra Tints
+## 3. Threat Radar, Suppression & TV Auto-Refresh
 
-The homepage feeds rebuild automatically **every 1 hour** via GitHub Actions (with live browser EPSS hydration), and the homepage itself **auto-refreshes every 60 minutes** so it can stay up 24/7 on office TV dashboards (click `Auto-refresh` in the status bar to pause/resume). Every CVE, KEV, and advisory is sorted **newest at the top** with live **`NEW <1H` / `<2H` / `<4H` / `<12H` / `<48H`** freshness pills.
-
-### Priority Critical Infrastructure Highlights
-High-impact enterprise infrastructure is subtly tinted and badged across **Fresh KEVs**, **Critical CVEs**, and [`/kev/`](/kev/) so critical alerts jump off the screen:
-
-- **Amber (`NET / EDGE`):** Cisco, Palo Alto (PAN-OS / GlobalProtect), Ubiquiti / UniFi, Fortinet, Zscaler, Netskope, Ivanti, Citrix, F5 BIG-IP, Juniper, SonicWall
-- **Cobalt Blue (`MICROSOFT`):** Microsoft Core (Windows Server/OS, Exchange, SharePoint, IIS, AD, Entra/Azure/M365, SQL) — *auto-patching Microsoft Edge browser noise is excluded*
-- **Violet (`VIRT / BACKUP`):** VMware / Broadcom (ESXi / vCenter), Microsoft Hyper-V, Veeam
-
-Click **`★ Infra`** on either homepage panel (or **`★ Priority Infra`** on [`/kev/`](/kev/)) to isolate highlighted critical infrastructure in one click.
+- **1-Hour Freshness & Auto-Refresh:** GitHub Actions refreshes feeds every hour, and the homepage auto-refreshes every 60 minutes for always-up SOC TVs (pause/resume via `Auto-refresh` in the status bar).
+- **New CVE Toast (`<1H`):** Non-blocking bottom-right pop-up for CVEs released within the last hour — auto-dismisses after 30 seconds for unattended screens and includes a manual close button.
+- **Hide Verified / Non-Applicable CVEs:** Inside any [`/cve/?id=...`](/cve/) overview, click **`✓ Mark Not Vulnerable`** (with a reason like *Not in our stack* or *Patched*) to hide that CVE from your live homepage radar. Hidden CVEs remain 100% searchable via `⌘K`, and you can restore/export/import them anytime via the subtle **`✓ N verified hidden · Manage`** pill on the homepage. *(Stored only in local browser cache — clearing cache or switching devices resets local state.)*
 
 ---
 
-## 4. Two-Mode CVE Hunting & Bulk Advisory Mode
+## 4. Interactive KQL Builder & Template Customizer
 
-### Dual-Option `⚡ Hunt` Picker (on every CVE)
-Clicking **`⚡ Hunt`** on any KEV, Critical CVE, or NCSC NZ alert opens a two-option picker so you never mix up exposure auditing with post-exploitation hunting:
+### Interactive KQL Builder ([`/hunting/builder/`](/hunting/builder/))
+1. **Pick a Target:**
+   - **⚡ CVE(s) / Advisory:** Enter 1 CVE, a comma list, or paste an entire vendor advisory (up to 15 CVEs). Automatically resolves **affected vendor/product/runtime families + fixed versions** from CVE.org/NVD/GHSA and injects them directly into `DeviceTvmSoftwareInventory` checks alongside `DeviceTvmSoftwareVulnerabilities` and live IOCs.
+   - **💻 Software / Tech:** Pick grouped all-in-one stacks (*All Web Hosting*, *All Web Runtimes*, *All VPN & Remote Access*) or dedicated tech (*IIS*, *Apache*, *Nginx*, *Python*, *Node.js*, *Next.js*, *.NET*, *PHP*, *Fortinet*, *Cisco*, *Palo Alto*, *Adobe*, *VMware*, *Veeam*, *RMM*, etc.) — or type any custom software/binary.
+   - **🎯 IOCs Only:** Paste raw/defanged IPs, domains, URLs, or hashes for a pure post-exploitation sweep.
+2. **Choose Platform, Tenancy & Output Detail:**
+   - **Platform:** `Defender XDR` (`Timestamp`) or `Microsoft Sentinel` (`TimeGenerated`)
+   - **Tenancy:** `Single-Tenant` or `Multi-Tenant` (`TenantName` / `TenantId`)
+   - **Output Detail:**
+     - **Quick List** — minimal `DeviceName`, Tenancy, matched CVEs/versions for fast scoping
+     - **Triage Summary** — `TriagePriority`, dynamically built plain-English **`TriageSummary`** reason string (e.g., *`Urgent patch: internet exposed, outdated OS, 14 critical/high device CVEs`*), `InstalledVersions`, and **Top 15 Defender CVEs** per device
+     - **Full Dump** — full investigation output including alerts, IOC hits, activity examples, and optional 7-day `DeviceNetworkEvents` NAT/inbound exposure & notable open ports.
 
-1. **Software Installed & Running KQL (Exposure & Triage):** One-click copies the matched collection template (e.g., *Fortinet*, *Palo Alto*, *Veeam/Hyper-V*, *Zscaler/Netskope*, *IIS/Exchange*) with the CVE pre-filled — outputs ranked `TriagePriority`, `PatchWave`, and `RecommendedActions`.
-2. **Post-Exploitation IOC Hunt KQL:** Opens the live IOC Builder (or quick-copies a ready-to-run IOC hunt) correlating known malicious IPs, domains, hashes, Nuclei exploit URI paths, and Defender alerts.
-
-### Bulk CVE-to-KQL & Shareable Links ([`/hunting/builder/`](/hunting/builder/))
-- **3 One-Click Query Modes:** Switch cleanly between **`⚡ IOC + Devices`** (combined correlation), **`🎯 IOC Hunt`** (post-exploitation IPs, domains, hashes, Nuclei exploit paths & Defender alerts only), and **`💻 Affected Devices`** (fast Defender TVM + installed software inventory only).
-- **Single or Bulk:** Enter one CVE, a comma-separated list (`CVE-2024-1709, CVE-2021-44228`), or expand **📋 Bulk Advisory Mode** to paste an entire NCSC NZ / CISA / Patch Tuesday bulletin. All unique CVEs (up to 15) are extracted and merged into **one unified Defender XDR or Sentinel KQL query**.
-- **Extra IOC Paste:** Expand **`+ Paste extra IOCs`** to drop in raw or defanged IPs, URLs, or hashes from a ticket — they auto-refang and merge straight into the KQL.
-- **Shareable URLs:** Click **🔗 Copy Share Link** to share the exact CVE(s), query mode (`both` / `ioc` / `device`), platform (`xdr` / `sentinel`), and lookback (`7d` / `30d` / `90d`) with a teammate.
-
-### User Investigation Templates ([`/hunting/templates/`](/hunting/templates/))
-Filter by **`User Investigation`** to grab plug-and-play KQL templates where you drop in a user's **Display Name, UPN/Email, SamAccountName, or Entra Object ID** and immediately summarize:
-- Login successes vs failures, countries/cities/IPs, apps, MFA & Conditional Access failure reasons
-- Full endpoint + M365 activity timeline (devices accessed, OAuth consents, inbox rules, URL clicks, Defender alerts)
-- BEC & mailbox takeover blast radius (suspicious sign-ins correlated with forwarding rules and outbound phishing waves)
+### Dead-Simple Templates with Inline Customizer ([`/hunting/templates/`](/hunting/templates/))
+Every pre-made template remains **1-click ready to copy** out of the box, with an optional collapsed **`⚙ Customize Query Output, Tenancy or Platform`** bar right above the query to switch Defender/Sentinel, Single/Multi-Tenant, Quick/Summary/Full output, or add optional 7-day inbound network/port exposure on the fly.
 
 ---
 
 ## 5. Analyst Tools Workbench ([`/tools/`](/tools/))
 
-Every tool displays a prominent privacy banner at the top so you always know whether data stays local:
+Every tool includes an explicit **Data & Privacy Disclosure** banner stating what stays on-device vs what leaves the browser and whether anything is cached:
 
 | Tool | Processing | What It Does |
 | --- | --- | --- |
-| **[Email Header & `.eml` Forensics Analyzer](/tools/email-analyzer/)** | **🔒 100% In-Browser** | Drop an `.eml` (local SHA-256) or paste headers → risk verdict, hop timeline + delays, SPF/DKIM/DMARC/ARC, **M365 `SCL`/`SFV`/`CAT`/`compauth` decoder**, MIME attachment checks, spoofing hints, searchable raw headers, Markdown triage report export, and Defender `EmailEvents` KQL |
-| **[SecChef (CyberChef-Lite)](/tools/secchef/)** | **🔒 100% In-Browser** | Chainable decoder: Base64, PowerShell `-enc` (UTF-16LE), SafeLinks / Proofpoint / Mimecast URL unwrap, Entra JWT decode, IOC extract & defang/refang, SHA-256/SHA-1, and Epoch/Windows FILETIME → UTC & NZ time |
-| **[Regex & KQL Pattern Tester](/tools/regex/)** | **🔒 100% In-Browser** | Live multi-line log highlighting, capture groups table, SOC presets (IPv4, CVEs, LOLBins, PowerShell `-enc`, Windows paths, SHA-256), and 1-click KQL `matches regex @"..."` + `dynamic([])` export |
-| **[Email DNS Security Auditor](/tools/email-dns/)** | **🌐 Live (1.1.1.1 DoH)** | Sends only the domain name to Cloudflare DoH → checks MX provider, SPF + recursive DNS lookup counter (warns >8 / fails >10), common + custom DKIM selectors, DMARC, MTA-STS, TLS-RPT, BIMI, and grades posture A–F |
-| **[IP & Domain Threat Triage](/tools/ip-domain/)** | **🌐 Live (Worker + RDAP/DoH)** | Sends only the public IP/domain to the Cloudflare Worker (private RFC1918 IPs are blocked locally) → easy-to-read tags (**⭐ Popular Site**, **🟢 Benign RIOT**, **🍼 Young Domain / 🏛 Established**, **🌍 Country**, **🔴 OTX/ThreatFox/URLhaus**, **🔓 Open Ports/CVEs**) + 1-click Defender/Sentinel sweep KQL |
-| **[Cert Transparency, Subdomains & Lookalike Recon](/tools/cert-recon/)** | **🌐 Live (Worker + crt.sh + 1.1.1.1)** | Inspects `crt.sh` Certificate Transparency logs for subdomains & recent TLS certs, audits HTTPS security headers (`HSTS`/`CSP`), detects live resolving typosquatting/lookalike domains (flagging active MX phishing risk), and builds a Defender lookalike hunt KQL |
+| **[Email Header & `.eml` Analyzer](/tools/email-analyzer/)** | **🔒 100% In-Browser** | Drop `.eml` (local SHA-256) or paste headers → risk verdict, hop timeline, SPF/DKIM/DMARC/ARC, M365 `SCL`/`SFV`/`CAT`/`compauth` decoder, MIME checks, Markdown report & KQL |
+| **[IOC Extractor & Defanger](/tools/ioc-extractor/)** | **🔒 100% In-Browser** | Paste raw logs/tickets/emails → auto-extracts & deduplicates public/private IPs, domains, URLs, emails, MD5/SHA1/SHA256 & CVEs, 1-click defang/refang & bulk KQL sweep |
+| **[SecChef (CyberChef-Lite)](/tools/secchef/)** | **🔒 100% In-Browser** | Chainable decoder: Base64, PowerShell `-enc`, SafeLinks/Proofpoint/Mimecast unwrap, Entra JWT decode, hashes, Epoch/FILETIME → UTC & NZ time |
+| **[Regex & KQL Tester](/tools/regex/)** | **🔒 100% In-Browser** | Live multi-line highlighting, capture groups, SOC presets & 1-click KQL `matches regex` export |
+| **[Unified IOC & File Hash Triage](/tools/ip-domain/)** | **🌐 Live (IOC/Hash Only · Files Stay Local)** | Drag-and-drop local file hasher (0 bytes uploaded) + IP/Domain/URL/Hash triage across VirusTotal, AbuseIPDB, IPinfo (+ automatic `ipwho.is` backup), OPSWAT MetaDefender, MalwareBazaar, OTX, ThreatFox, URLhaus, URLScan, Shodan, GreyNoise & RDAP — with shared edge cache freshness, 429 fallback cards, sandbox pivots & KQL sweep |
+| **[Email DNS Auditor](/tools/email-dns/)** | **🌐 Live (1.1.1.1 DoH)** | Domain-only DoH audit for MX, SPF lookup count, DKIM, DMARC, MTA-STS, TLS-RPT & BIMI (grade A–F) |
+| **[Cert & Lookalike Recon](/tools/cert-recon/)** | **🌐 Live (Worker + crt.sh + DoH)** | Certificate Transparency subdomains, HTTPS security headers & live resolving lookalike/typosquatting domains |
 
 ---
 
-## 6. Privacy & Fail-Safe Design
+## 6. Security, Privacy & Fail-Safe Design
 
-- **Zero data leaves your browser on local tools:** Email Header/`.eml` Analyzer, SecChef, and Regex Tester make **zero** outbound requests. Outbound pivots (like checking a sender domain's DNS) only run if you explicitly click the pivot link.
-- **No exposed API keys:** OTX and abuse.ch API keys live strictly as encrypted Cloudflare Worker secrets and GitHub Actions secrets — never in browser JS.
-- **Fail-safe degradation everywhere:**
-  - If an upstream feed (OTX, ThreatFox, URLhaus, Shodan, GreyNoise) slows down or goes offline, it times out cleanly after 6s while all other sources still return.
-  - If the Cloudflare Worker is ever unavailable, the CVE Builder falls back to pre-baked `/cve-iocs.json` + Nuclei/PoC-in-GitHub/GHSA/EPSS + baseline KQL, and the IP/Domain tool falls back to direct browser DoH + RDAP + KQL sweep generation.
-  - If a scheduled GitHub Actions feed run hits an upstream outage, the site still builds and deploys cleanly using cached snapshots.
+- **Zero API keys in browser storage:** All third-party threat-intel tokens live strictly as encrypted Cloudflare Worker / GitHub Actions secrets. Browser `localStorage` stores only non-secret UI preferences (theme, verified CVEs, recent lookup cache).
+- **Hardened frontend & Worker:** Strict Content Security Policy (CSP), Subresource Integrity (SRI) on self-hosted assets, `Referrer-Policy: no-referrer`, strict Worker CORS allowlist, and per-IP sliding-window rate limiting.
+- **Tiered multi-API fallbacks (fail-safe, never fail-closed):**
+  - If any upstream API hits HTTP `429` or isn't configured yet, backup feeds (e.g., `ipwho.is` for IPinfo, OPSWAT MetaDefender + MalwareBazaar for VirusTotal) still run, and every rate-limited source renders a 1-click pre-filled external triage link.
+  - Shared Cloudflare edge caching (6h for IPs/domains, 24h for immutable hashes) protects free-tier quotas across the team and always displays a freshness timestamp with manual refresh.
 
 ---
 
 ## 7. Quick Shortcuts Cheat Sheet
 
 - **`⌘K` / `Ctrl+K` / `/`** — Open Command Palette from any page
-- **`ESC`** — Close Command Palette or Hunt Picker modal
-- **`⇔ Focus Mode`** — Hide sidebars inside any Guide chapter for wide reading
-- **Copy KQL** — Every code block and hunting query page has a 1-click Copy button
+- **`ESC`** — Close any open modal
+- **`⇔ Focus Mode`** — Hide sidebars inside Guides or Docs for wide reading
+- **Copy KQL** — Every query block has a 1-click Copy button

@@ -8,21 +8,174 @@
   const IOC_DB_URL = (shell.dataset.iocDb || "/cve-iocs.json").trim();
   const MAX_BULK_CVES = 15;
 
+  // Built-in grouped & dedicated software/tech presets
+  const TECH_PRESETS = {
+    "web-hosting-all": {
+      label: "All-Web-Hosting",
+      software: ["iis", "internet_information_services", "apache", "httpd", "tomcat", "nginx", "haproxy", "caddy", "traefik", "openresty"],
+      binaries: ["w3wp.exe", "httpd.exe", "httpd", "apache2", "nginx.exe", "nginx", "tomcat9.exe", "tomcat10.exe", "haproxy", "caddy", "traefik"],
+      alerts: ["IIS", "Apache", "Tomcat", "Nginx", "Webshell", "w3wp"]
+    },
+    "web-runtimes-all": {
+      label: "All-Web-Runtimes",
+      software: ["python", "node.js", "nodejs", "next.js", "nextjs", ".net", "dotnet", "asp.net", "php"],
+      binaries: ["python.exe", "python3.exe", "python", "python3", "node.exe", "node", "dotnet.exe", "dotnet", "php.exe", "php-cgi.exe", "php-fpm"],
+      alerts: ["Python", "Node.js", "Next.js", ".NET", "ASP.NET", "PHP", "Webshell"]
+    },
+    "vpn-all": {
+      label: "All-VPN-Remote-Access",
+      software: ["forticlient", "globalprotect", "anyconnect", "cisco_secure_client", "ivanti", "pulse_secure", "citrix_workspace", "netscaler", "screenconnect", "connectwise", "anydesk", "teamviewer", "splashtop"],
+      binaries: ["forticlient.exe", "pangpa.exe", "vpnui.exe", "csc_ui.exe", "pulse.exe", "receiver.exe", "screenconnect.clientservice.exe", "anydesk.exe", "teamviewer.exe"],
+      alerts: ["VPN", "Forti", "GlobalProtect", "AnyConnect", "Ivanti", "Citrix", "ScreenConnect", "AnyDesk", "Remote Monitoring"]
+    },
+    iis: {
+      label: "Microsoft-IIS",
+      software: ["iis", "internet_information_services", "iis_express", "url_rewrite"],
+      binaries: ["w3wp.exe", "inetinfo.exe", "iisexpress.exe"],
+      alerts: ["IIS", "w3wp", "Webshell", "ASP.NET"]
+    },
+    apache: {
+      label: "Apache-HTTPD-Tomcat",
+      software: ["apache", "httpd", "http_server", "tomcat"],
+      binaries: ["httpd.exe", "httpd", "apache2", "tomcat9.exe", "tomcat10.exe"],
+      alerts: ["Apache", "Tomcat", "Webshell"]
+    },
+    nginx: {
+      label: "Nginx-Reverse-Proxy",
+      software: ["nginx", "openresty"],
+      binaries: ["nginx.exe", "nginx"],
+      alerts: ["Nginx", "Webshell"]
+    },
+    python: {
+      label: "Python-Runtime",
+      software: ["python", "cpython", "anaconda", "django", "flask"],
+      binaries: ["python.exe", "python3.exe", "python", "python3", "uvicorn", "gunicorn"],
+      alerts: ["Python", "Django", "Flask", "Webshell"]
+    },
+    nodejs: {
+      label: "NodeJS-Runtime",
+      software: ["node.js", "nodejs", "node_js", "npm"],
+      binaries: ["node.exe", "node", "nodejs"],
+      alerts: ["Node.js", "NodeJS", "npm", "Webshell"]
+    },
+    nextjs: {
+      label: "NextJS-Framework",
+      software: ["next.js", "nextjs", "vercel_next", "node.js"],
+      binaries: ["node.exe", "node"],
+      alerts: ["Next.js", "CVE-2025-29927", "Webshell"]
+    },
+    dotnet: {
+      label: "DotNet-ASPNET-Runtime",
+      software: [".net", "dotnet", "asp.net", "aspnet", "net_core", "net_runtime"],
+      binaries: ["dotnet.exe", "dotnet"],
+      alerts: [".NET", "ASP.NET", "dotnet", "Webshell"]
+    },
+    php: {
+      label: "PHP-Runtime",
+      software: ["php", "php-fpm", "xampp", "wamp"],
+      binaries: ["php.exe", "php-cgi.exe", "php", "php-fpm"],
+      alerts: ["PHP", "Webshell"]
+    },
+    fortinet: {
+      label: "Fortinet-FortiClient",
+      software: ["forticlient", "fortinet", "fortisslvpn"],
+      binaries: ["forticlient.exe", "fortisslvpnclient.exe", "fortitray.exe"],
+      alerts: ["Fortinet", "FortiClient", "FortiOS"]
+    },
+    cisco: {
+      label: "Cisco-Secure-Client",
+      software: ["anyconnect", "cisco_secure_client", "cisco_vpn"],
+      binaries: ["vpnui.exe", "vpnagent.exe", "csc_ui.exe"],
+      alerts: ["Cisco", "AnyConnect"]
+    },
+    paloalto: {
+      label: "PaloAlto-GlobalProtect",
+      software: ["globalprotect", "palo_alto"],
+      binaries: ["pangpa.exe", "pangps.exe"],
+      alerts: ["GlobalProtect", "Palo Alto", "PAN-OS"]
+    },
+    ivanti: {
+      label: "Ivanti-Pulse-VPN",
+      software: ["ivanti", "pulse_secure", "landesk"],
+      binaries: ["pulse.exe", "dsaccessservice.exe"],
+      alerts: ["Ivanti", "Pulse"]
+    },
+    citrix: {
+      label: "Citrix-Workspace-NetScaler",
+      software: ["citrix", "netscaler", "workspace_app"],
+      binaries: ["receiver.exe", "wfcrun32.exe", "selfservice.exe"],
+      alerts: ["Citrix", "NetScaler"]
+    },
+    adobe: {
+      label: "Adobe-Acrobat-ColdFusion",
+      software: ["acrobat", "adobe_reader", "coldfusion", "adobe_experience"],
+      binaries: ["acrobat.exe", "acrord32.exe", "coldfusion.exe"],
+      alerts: ["Adobe", "Acrobat", "ColdFusion"]
+    },
+    vmware: {
+      label: "VMware-Broadcom",
+      software: ["vmware", "vsphere", "workstation", "horizon", "vmware_tools"],
+      binaries: ["vmtoolsd.exe", "vmware-vmx.exe", "vmware-view.exe"],
+      alerts: ["VMware", "ESXi", "vCenter"]
+    },
+    veeam: {
+      label: "Veeam-Backup",
+      software: ["veeam", "backup_and_replication"],
+      binaries: ["veeam.backup.service.exe", "veeam.backup.manager.exe", "veeamagent.exe"],
+      alerts: ["Veeam", "Backup"]
+    },
+    rmm: {
+      label: "RMM-Remote-Access",
+      software: ["screenconnect", "connectwise", "anydesk", "teamviewer", "splashtop", "rustdesk", "atera", "ninjaone", "syncro"],
+      binaries: ["screenconnect.clientservice.exe", "anydesk.exe", "teamviewer.exe", "rustdesk.exe", "strwinclt.exe"],
+      alerts: ["ScreenConnect", "AnyDesk", "TeamViewer", "Remote Monitoring"]
+    },
+    openssl: {
+      label: "OpenSSL",
+      software: ["openssl"],
+      binaries: ["openssl.exe", "openssl"],
+      alerts: ["OpenSSL"]
+    },
+    java: {
+      label: "Java-Log4j",
+      software: ["java", "jdk", "jre", "openjdk", "log4j"],
+      binaries: ["java.exe", "javaw.exe", "java"],
+      alerts: ["Java", "Log4j", "Log4Shell"]
+    }
+  };
+
   const state = {
+    target: "cve",        // "cve" | "tech" | "ioc"
     cves: [],
-    mode: "both", // "both" | "ioc" | "device"
-    platform: "xdr",
-    lookback: "30d",
+    techPreset: "web-hosting-all",
+    techSoftware: [],
+    techBinaries: [],
+    techAlerts: [],
+    techLabel: "Web-Hosting",
+    platform: "xdr",      // "xdr" | "sentinel"
+    tenant: "single",     // "single" | "multi"
+    detail: "summary",    // "quick" | "summary" | "full"
+    lookback: "30d",      // "7d" | "30d" | "90d"
+    includeVersions: true,
+    includeTopCves: true,
+    includeIocs: true,
+    includeNetwork: false,
     intel: null,
     extraIocs: { ips: [], domains: [], hashes: [], keywords: [] }
   };
 
   let cachedIocDb = null;
   let lastKql = "";
-  let lastFilename = "CVE-IOC-Hunt.kql";
+  let lastFilename = "SecNotes-KQL-Hunt.kql";
   let activeRequestId = 0;
 
-  const fetchWithTimeout = async (url, timeoutMs = 5000) => {
+  const escHtml = (s) =>
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const escKql = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const uniq = (arr) => Array.from(new Set((arr || []).map((x) => String(x || "").trim()).filter(Boolean)));
+  const extractCves = (raw) => uniq(String(raw || "").toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || []);
+
+  const fetchWithTimeout = async (url, timeoutMs = 6000) => {
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -32,12 +185,11 @@
     }
   };
 
-  const fetchJsonSafe = async (url, fallback, timeoutMs = 5000) => {
+  const fetchJsonSafe = async (url, fallback, timeoutMs = 6000) => {
     try {
       const res = await fetchWithTimeout(url, timeoutMs);
       if (!res.ok) return { ok: false, data: fallback };
-      const data = await res.json();
-      return { ok: true, data };
+      return { ok: true, data: await res.json() };
     } catch (_) {
       return { ok: false, data: fallback };
     }
@@ -47,106 +199,46 @@
     try {
       const res = await fetchWithTimeout(url, timeoutMs);
       if (!res.ok) return { ok: false, data: fallback };
-      const data = await res.text();
-      return { ok: true, data };
+      return { ok: true, data: await res.text() };
     } catch (_) {
       return { ok: false, data: fallback };
     }
-  };
-
-  const escHtml = (s) =>
-    String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-  const escKql = (s) => String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-
-  const uniq = (arr) => Array.from(new Set((arr || []).map((x) => String(x || "").trim()).filter(Boolean)));
-
-  const extractCves = (raw) => {
-    const matches = String(raw || "").toUpperCase().match(/CVE-\d{4}-\d{4,7}/g) || [];
-    return uniq(matches);
-  };
-
-  const syncShareUrl = () => {
-    if (!state.cves.length) return;
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("cve");
-      url.searchParams.delete("cves");
-      if (state.cves.length === 1) {
-        url.searchParams.set("cve", state.cves[0]);
-      } else {
-        url.searchParams.set("cves", state.cves.join(","));
-      }
-      url.searchParams.set("mode", state.mode);
-      url.searchParams.set("platform", state.platform);
-      url.searchParams.set("lookback", state.lookback);
-      window.history.replaceState({}, "", url.toString());
-    } catch (_) {}
   };
 
   const fmtDynamic = (arr) => {
     const clean = uniq(arr);
     if (clean.length === 0) return "dynamic([])";
     const q = clean.map((s) => `"${escKql(s)}"`);
-    if (q.join(", ").length <= 64) return `dynamic([${q.join(", ")}])`;
+    if (q.join(", ").length <= 68) return `dynamic([${q.join(", ")}])`;
     const rows = [];
-    for (let i = 0; i < q.length; i += 3) {
-      rows.push(`    ${q.slice(i, i + 3).join(", ")}`);
-    }
+    for (let i = 0; i < q.length; i += 3) rows.push(`    ${q.slice(i, i + 3).join(", ")}`);
     return `dynamic([\n${rows.join(",\n")}\n])`;
   };
 
   const loadIocDb = async () => {
     if (cachedIocDb) return cachedIocDb;
     const res = await fetchJsonSafe(IOC_DB_URL, null, 4000);
-    if (res.ok && res.data && typeof res.data === "object" && res.data.cves && typeof res.data.cves === "object") {
+    if (res.ok && res.data && typeof res.data === "object" && res.data.cves) {
       cachedIocDb = res.data;
       return cachedIocDb;
     }
     return { cves: {} };
   };
 
-  // Extract real exploit HTTP paths & signatures from ProjectDiscovery Nuclei CVE YAML templates
   const parseNucleiYaml = (yamlText) => {
     if (!yamlText) return [];
     const found = [];
-
-    const baseUrlPaths = yamlText.match(/\{\{(?:BaseURL|RootURL)\}\}(\/[^\s"'`{}]+)/gi) || [];
-    baseUrlPaths.forEach((m) => {
+    (yamlText.match(/\{\{(?:BaseURL|RootURL)\}\}(\/[^\s"'`{}]+)/gi) || []).forEach((m) => {
       const p = m.replace(/\{\{(?:BaseURL|RootURL)\}\}/i, "").split("?")[0].trim();
-      if (p.length >= 4 && p !== "/" && !/^\/(index|login|robots\.txt|favicon\.ico)/i.test(p)) {
-        found.push(p);
-      }
+      if (p.length >= 4 && p !== "/" && !/^\/(index|login|robots\.txt|favicon\.ico)/i.test(p)) found.push(p);
     });
-
-    const httpLines = yamlText.match(/\b(?:GET|POST|PUT|DELETE|PATCH)\s+(\/[^\s"'`{}]+)/g) || [];
-    httpLines.forEach((m) => {
+    (yamlText.match(/\b(?:GET|POST|PUT|DELETE|PATCH)\s+(\/[^\s"'`{}]+)/g) || []).forEach((m) => {
       const p = m.replace(/^[A-Z]+\s+/, "").split("?")[0].trim();
-      if (p.length >= 4 && p !== "/" && !/^\/(index|login|robots\.txt|favicon\.ico)/i.test(p)) {
-        found.push(p);
-      }
+      if (p.length >= 4 && p !== "/" && !/^\/(index|login|robots\.txt|favicon\.ico)/i.test(p)) found.push(p);
     });
-
-    const sigs = yamlText.match(/(?:jndi:(?:ldap|rmi|dns)|\/\+CSCOE\+\/|\/dana-na\/|\/SetupWizard\.aspx|\/cgi-bin\/[A-Za-z0-9_.-]+|\/api\/v[0-9]\/[A-Za-z0-9_/-]+)/gi) || [];
-    sigs.forEach((s) => found.push(s));
-
     return uniq(found).slice(0, 12);
   };
 
-  const extractSummaryKeywords = (cve, summary, packages) => {
-    const kws = [cve];
-    (packages || []).forEach((p) => { if (p && p.length >= 3) kws.push(p); });
-    const text = String(summary || "");
-    const pathHits = text.match(/(?:\/[A-Za-z0-9_.-]{2,}){2,}/g) || [];
-    pathHits.forEach((p) => {
-      if (!/^\/(etc|usr|var|bin|lib)\/?$/i.test(p)) kws.push(p);
-    });
-    const binHits = text.match(/\b[A-Za-z0-9_-]+\.(?:exe|dll|aspx|jsp|php|cgi|jar|so)\b/gi) || [];
-    binHits.forEach((b) => kws.push(b));
-    return uniq(kws).slice(0, 12);
-  };
-
-  // Refang & extract IPs, domains/URLs, hashes from any pasted text
   const extractIocsFromText = (raw) => {
     const clean = String(raw || "")
       .replace(/hxxps?/gi, (m) => (m.toLowerCase().startsWith("hxxps") ? "https" : "http"))
@@ -154,761 +246,879 @@
       .replace(/\(\.\)/g, ".")
       .replace(/\[:\]/g, ":");
 
-    const ipMatches = clean.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g) || [];
-    const ips = uniq(ipMatches).filter((ip) =>
-      !/^(10\.|127\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)
-    );
-
-    const hashMatches = clean.match(/\b(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{40}|[a-fA-F0-9]{32})\b/g) || [];
-    const hashes = uniq(hashMatches.map((h) => h.toLowerCase()));
-
-    const urlMatches = clean.match(/https?:\/\/[^\s"'<>)\]]+/gi) || [];
-    const domMatches = clean.match(/\b(?:[a-zA-Z0-9-]+\.)+(?:com|net|org|io|ru|cn|xyz|top|info|biz|cc|me|co|uk|nz|au|de|fr|nl|tk|pw|su|vip|online|site|cloud|shop|live)\b/gi) || [];
-    const domains = uniq([...urlMatches, ...domMatches.map((d) => d.toLowerCase())]).filter(
-      (d) => !/(nvd\.nist\.gov|github\.com|cisa\.gov|microsoft\.com|first\.org|otx\.alienvault\.com)/i.test(d)
-    );
-
-    return { ips, domains, hashes };
+    const ips = uniq(clean.match(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g) || [])
+      .filter((ip) => !/^(10\.|127\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip));
+    const hashes = uniq([
+      ...(clean.match(/\b[a-f0-9]{64}\b/gi) || []),
+      ...(clean.match(/\b[a-f0-9]{40}\b/gi) || []),
+      ...(clean.match(/\b[a-f0-9]{32}\b/gi) || [])
+    ].map((h) => h.toLowerCase()));
+    const urls = uniq(clean.match(/\bhttps?:\/\/[^\s"'<>)\]]+/gi) || []);
+    const domains = uniq((clean.match(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|gov|edu|ru|cn|xyz|top|info|biz|me|cc|tv|uk|nz|au|de|fr|nl|tk|pw|online|site|club|vip|live|shop|cloud|dev|app)\b/gi) || [])
+      .map((d) => d.toLowerCase())
+      .filter((d) => !/^(github\.com|nvd\.nist\.gov|cve\.org|microsoft\.com|cisa\.gov|adster283\.github\.io)$/.test(d)));
+    return { ips, domains, hashes, urls };
   };
 
-  const buildKql = () => {
-    const intel = state.intel;
-    if (!intel || state.cves.length === 0) {
-      return `// Enter one or more CVE IDs above (e.g. CVE-2024-1709 or paste a full advisory)\n// and choose "IOC + Devices", "IOC Hunt", or "Affected Devices" to build your KQL.`;
-    }
+  // Derive clean Defender TVM software search terms & binaries from CVE affected[] metadata
+  const deriveTechFromAffected = (affectedArr, summaryText) => {
+    const sw = new Set();
+    const bins = new Set();
+    const fixedSummary = [];
+    const stopWords = new Set(["n/a", "unknown", "unspecified", "software", "server", "client", "system", "product", "application", "service", "the", "and", "for"]);
 
-    const cves = state.cves;
-    const isBulk = cves.length > 1;
-    const label = isBulk ? `${cves.length}-CVEs-Bulk` : cves[0];
-    const mode = state.mode || "both";
-    const tsCol = state.platform === "sentinel" ? "TimeGenerated" : "Timestamp";
-    const ips = uniq([...(intel.ips || []), ...state.extraIocs.ips]);
-    const domains = uniq([...(intel.domains || []), ...state.extraIocs.domains]);
-    const hashes = uniq([...(intel.hashes || []), ...state.extraIocs.hashes]);
-    const keywords = uniq([...(intel.keywords || []), ...state.extraIocs.keywords]);
-    const software = uniq(intel.software || []);
-
-    const hasIps = ips.length > 0;
-    const hasDomains = domains.length > 0;
-    const hasHashes = hashes.length > 0;
-    const hasKeywords = keywords.length > 0;
-    const hasSoftware = software.length > 0;
-
-    // ------------------------------------------------------------------------
-    // MODE A: AFFECTED DEVICES ONLY (Fast Defender TVM + Software Inventory)
-    // ------------------------------------------------------------------------
-    if (mode === "device") {
-      const lines = [];
-      lines.push(`// Name: ${label}-Affected-Devices`);
-      lines.push(`// Purpose: Identify all devices vulnerable to ${cves.join(", ")} via Defender TVM${hasSoftware ? " + installed software inventory" : ""}.`);
-      lines.push(`// Platform: ${state.platform === "sentinel" ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | Lookback: ${state.lookback}`);
-      lines.push(`// *************************************************************************`);
-      lines.push(`let Lookback = ${state.lookback};`);
-      if (isBulk) {
-        lines.push(`let TargetCves = ${fmtDynamic(cves)};`);
-      } else {
-        lines.push(`let TargetCve = "${escKql(cves[0])}";`);
+    (affectedArr || []).forEach((a) => {
+      const prod = String(a.product || "").trim();
+      const vend = String(a.vendor || "").trim();
+      const cleanProd = prod.toLowerCase().replace(/[^a-z0-9._ -]/g, " ").trim();
+      if (cleanProd && cleanProd.length >= 2 && !stopWords.has(cleanProd)) {
+        sw.add(cleanProd.replace(/\s+/g, "_"));
+        const firstTok = cleanProd.split(/\s+/)[0];
+        if (firstTok.length >= 3 && !stopWords.has(firstTok)) sw.add(firstTok);
       }
-      if (hasSoftware) lines.push(`let TargetSoftware = ${fmtDynamic(software)};`);
+      if (vend && vend.length >= 3 && !stopWords.has(vend.toLowerCase()) && sw.size < 4) {
+        sw.add(vend.toLowerCase().replace(/\s+/g, "_"));
+      }
+      const fixedList = Array.isArray(a.fixed) ? a.fixed.filter(Boolean) : [];
+      const vulnList = Array.isArray(a.vulnerable) ? a.vulnerable.filter(Boolean) : [];
+      if (prod || vend) {
+        const label = [vend, prod].filter(Boolean).join(" ");
+        if (fixedList.length) fixedSummary.push(`${label} -> Fix: ${fixedList.slice(0, 2).join(" / ")}`);
+        else if (vulnList.length) fixedSummary.push(`${label} (${vulnList.slice(0, 2).join(", ")})`);
+      }
+    });
 
-      const devLegs = [];
-      devLegs.push([
-        `    DeviceTvmSoftwareVulnerabilities`,
-        `    | where ${isBulk ? "CveId in~ (TargetCves)" : "CveId =~ TargetCve"}`,
-        `    | project DeviceId, DeviceName,`,
-        `              MatchType = "TVM Confirmed CVE",`,
-        `              CveId,`,
-        `              Software = strcat(SoftwareName, " ", SoftwareVersion),`,
-        `              Severity = VulnerabilitySeverityLevel,`,
-        `              Fix = RecommendedSecurityUpdate`
-      ].join("\n"));
+    // Match against known runtime/tech presets for rich binary + process coverage!
+    const hay = `${Array.from(sw).join(" ")} ${String(summaryText || "")}`.toLowerCase();
+    Object.values(TECH_PRESETS).forEach((p) => {
+      if (p.software.some((s) => s.length >= 3 && hay.includes(s))) {
+        p.software.slice(0, 3).forEach((s) => sw.add(s));
+        p.binaries.slice(0, 4).forEach((b) => bins.add(b));
+      }
+    });
 
-      if (hasSoftware) {
-        devLegs.push([
-          `    DeviceTvmSoftwareInventory`,
-          `    | where SoftwareName has_any (TargetSoftware)`,
-          `    | project DeviceId, DeviceName,`,
-          `              MatchType = "Software Installed (Verify Version)",`,
-          `              CveId = "",`,
-          `              Software = strcat(SoftwareName, " ", SoftwareVersion),`,
-          `              Severity = "",`,
-          `              Fix = ""`
+    return {
+      software: Array.from(sw).slice(0, 12),
+      binaries: Array.from(bins).slice(0, 12),
+      fixedSummary: uniq(fixedSummary).slice(0, 8)
+    };
+  };
+
+  const syncShareUrl = () => {
+    try {
+      const u = new URL(window.location.href);
+      ["cve", "cves", "tech", "mode", "platform", "tenant", "detail", "lookback"].forEach((k) => u.searchParams.delete(k));
+      if (state.target === "cve" && state.cves.length) {
+        if (state.cves.length === 1) u.searchParams.set("cve", state.cves[0]);
+        else u.searchParams.set("cves", state.cves.join(","));
+      } else if (state.target === "tech") {
+        u.searchParams.set("tech", state.techPreset || "custom");
+      } else if (state.target === "ioc") {
+        u.searchParams.set("mode", "ioc");
+      }
+      u.searchParams.set("platform", state.platform);
+      u.searchParams.set("tenant", state.tenant);
+      u.searchParams.set("detail", state.detail);
+      u.searchParams.set("lookback", state.lookback);
+      window.history.replaceState({}, "", u.toString());
+    } catch (_) {}
+  };
+
+  // ============================================================================
+  // Modular KQL Generator (CVE / Tech / IOC × Platform × Tenancy × Detail Level)
+  // ============================================================================
+  const buildKql = () => {
+    const isSentinel = state.platform === "sentinel";
+    const tsCol = isSentinel ? "TimeGenerated" : "Timestamp";
+    const isMulti = state.tenant === "multi";
+    const tenantExpr = isMulti
+      ? (isSentinel ? "TenantId" : 'column_ifexists("TenantName", column_ifexists("TenantId", ""))')
+      : "";
+    const platLabel = `${isSentinel ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | ${isMulti ? "Multi-Tenant" : "Single-Tenant"} | Detail: ${state.detail}`;
+
+    // --------------------------------------------------------------------------
+    // TARGET C: PURE IOC HUNT ONLY
+    // --------------------------------------------------------------------------
+    if (state.target === "ioc") {
+      const ips = uniq(state.extraIocs.ips);
+      const domains = uniq(state.extraIocs.domains);
+      const hashes = uniq(state.extraIocs.hashes);
+      const keywords = uniq(state.extraIocs.keywords);
+      lastFilename = `IOC-Sweep-${state.detail}.kql`;
+
+      if (!ips.length && !domains.length && !hashes.length && !keywords.length) {
+        return "// Paste one or more IPs, domains, URLs, or file hashes above and click Generate IOC Sweep KQL.";
+      }
+
+      const tProj = isMulti ? `Tenancy = ${tenantExpr}, ` : "";
+      const lines = [
+        `// Name: Post-Exploitation-IOC-Sweep`,
+        `// Platform: ${platLabel} | Lookback: ${state.lookback}`,
+        `// *************************************************************************`,
+        `let Lookback = ${state.lookback};`
+      ];
+      if (ips.length) lines.push(`let KnownIocIPs = ${fmtDynamic(ips.slice(0, 60))};`);
+      if (domains.length) lines.push(`let KnownIocDomains = ${fmtDynamic(domains.slice(0, 60))};`);
+      if (hashes.length) lines.push(`let KnownIocHashes = ${fmtDynamic(hashes.slice(0, 60))};`);
+      if (keywords.length) lines.push(`let ExploitUrls = ${fmtDynamic(keywords.slice(0, 30))};`);
+
+      const legs = [];
+      if (ips.length || domains.length || keywords.length) {
+        const conds = [];
+        if (ips.length) conds.push("RemoteIP in (KnownIocIPs)");
+        if (domains.length) conds.push("RemoteUrl has_any (KnownIocDomains)");
+        if (keywords.length) conds.push("RemoteUrl has_any (ExploitUrls)");
+        legs.push([
+          `    DeviceNetworkEvents`,
+          `    | where ${tsCol} > ago(Lookback)`,
+          `    | where ${conds.join(" or ")}`,
+          `    | project EventTime = ${tsCol}, ${tProj}DeviceId, DeviceName, Signal = "Network IOC Hit", Indicator = strcat(RemoteIP, ":", tostring(RemotePort), " ", RemoteUrl), Detail = strcat(InitiatingProcessFileName, " | ", substring(InitiatingProcessCommandLine, 0, 180))`
+        ].join("\n"));
+      }
+      if (hashes.length) {
+        legs.push([
+          `    DeviceProcessEvents`,
+          `    | where ${tsCol} > ago(Lookback)`,
+          `    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`,
+          `    | project EventTime = ${tsCol}, ${tProj}DeviceId, DeviceName, Signal = "Process Hash IOC Hit", Indicator = coalesce(SHA256, SHA1, MD5), Detail = strcat(FileName, " | ", substring(ProcessCommandLine, 0, 180))`
+        ].join("\n"));
+        legs.push([
+          `    DeviceFileEvents`,
+          `    | where ${tsCol} > ago(Lookback)`,
+          `    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`,
+          `    | project EventTime = ${tsCol}, ${tProj}DeviceId, DeviceName, Signal = "File Hash IOC Hit", Indicator = coalesce(SHA256, SHA1, MD5), Detail = strcat(ActionType, " | ", FolderPath, "\\\\", FileName)`
+        ].join("\n"));
+      }
+      if (domains.length || keywords.length) {
+        const uConds = [];
+        if (domains.length) uConds.push("Url has_any (KnownIocDomains)");
+        if (keywords.length) uConds.push("Url has_any (ExploitUrls)");
+        legs.push([
+          `    UrlClickEvents`,
+          `    | where ${tsCol} > ago(Lookback) and (${uConds.join(" or ")})`,
+          `    | project EventTime = ${tsCol}, ${tProj}DeviceId = "", DeviceName = AccountUpn, Signal = "User Clicked IOC URL", Indicator = Url, Detail = ActionType`
         ].join("\n"));
       }
 
-      if (devLegs.length > 1) {
-        lines.push(`union`);
-        lines.push(devLegs.map((l) => `(\n${l}\n)`).join(",\n"));
+      lines.push(legs.length > 1 ? `union\n${legs.map((l) => `(\n${l}\n)`).join(",\n")}` : legs[0].replace(/^    /gm, ""));
+      if (state.detail === "quick") {
+        lines.push(`| summarize Signals = make_set(Signal, 10), MatchedIndicators = make_set(Indicator, 15), LastHit = max(EventTime) by DeviceName${isMulti ? ", Tenancy" : ""}`);
+        lines.push(`| order by LastHit desc`);
       } else {
-        lines.push(devLegs[0].replace(/^    /gm, ""));
+        lines.push(`| order by EventTime desc`);
       }
-
-      lines.push(`| where isnotempty(DeviceId)`);
-      lines.push(`| summarize`);
-      lines.push(`    ObservedName = take_any(DeviceName),`);
-      lines.push(`    ConfirmedCveHits = countif(MatchType == "TVM Confirmed CVE"),`);
-      lines.push(`    ConfirmedCves = make_set_if(CveId, isnotempty(CveId), 20),`);
-      lines.push(`    AffectedSoftware = make_set(Software, 20),`);
-      lines.push(`    Severities = make_set_if(Severity, isnotempty(Severity), 5),`);
-      lines.push(`    RecommendedFixes = make_set_if(Fix, isnotempty(Fix), 10)`);
-      lines.push(`  by DeviceId`);
-      lines.push(`| join kind=leftouter (`);
-      lines.push(`    DeviceInfo`);
-      lines.push(`    | where ${tsCol} > ago(Lookback)`);
-      lines.push(`    | summarize arg_max(${tsCol}, *) by DeviceId`);
-      lines.push(`    | project DeviceId, InventoryName = DeviceName, OSPlatform, OSVersion, DeviceCategory, IsInternetFacing, ExposureLevel, PublicIP, LoggedOnUsers`);
-      lines.push(`) on DeviceId`);
-      lines.push(`| extend DeviceName = coalesce(InventoryName, ObservedName, DeviceId)`);
-      lines.push(`| extend CveConfirmed = iff(ConfirmedCveHits > 0, "YES - Confirmed Vulnerable (TVM)", "Software Present - Verify Version")`);
-      lines.push(`| extend TriagePriority = case(`);
-      lines.push(`    ConfirmedCveHits > 0 and IsInternetFacing == true, "1 - URGENT PATCH: Confirmed vulnerable internet-facing host",`);
-      lines.push(`    ConfirmedCveHits > 0 and ExposureLevel =~ "High", "2 - HIGH: Confirmed vulnerable high-exposure host",`);
-      lines.push(`    ConfirmedCveHits > 0, "3 - PATCH: Confirmed vulnerable internal host",`);
-      lines.push(`    IsInternetFacing == true, "4 - AUDIT: Target software on internet-facing host",`);
-      lines.push(`    "5 - AUDIT: Target software installed (verify version)"`);
-      lines.push(`)`);
-      lines.push(`| extend PatchWave = case(`);
-      lines.push(`    ConfirmedCveHits > 0 and IsInternetFacing == true, "Wave 1",`);
-      lines.push(`    ConfirmedCveHits > 0 and ExposureLevel =~ "High", "Wave 2",`);
-      lines.push(`    ConfirmedCveHits > 0, "Wave 3",`);
-      lines.push(`    "Wave 4"`);
-      lines.push(`)`);
-      lines.push(`| project TriagePriority, PatchWave, CveConfirmed, DeviceName, DeviceId, OSPlatform, OSVersion, DeviceCategory, IsInternetFacing, PublicIP, ExposureLevel, ConfirmedCves, AffectedSoftware, RecommendedFixes, LoggedOnUsers`);
-      lines.push(`| order by TriagePriority asc, ConfirmedCveHits desc, IsInternetFacing desc`);
       return lines.join("\n");
     }
 
-    // ------------------------------------------------------------------------
-    // MODE B: IOC HUNT ONLY  |  MODE C: COMBINED (IOC + DEVICES)
-    // ------------------------------------------------------------------------
-    const includeDevices = mode === "both";
+    // --------------------------------------------------------------------------
+    // TARGET A (CVE) & TARGET B (SOFTWARE / TECH) — UNIFIED DEVICE + SUMMARY + IOC ENGINE
+    // --------------------------------------------------------------------------
+    const isCveTarget = state.target === "cve";
+    const intel = state.intel || {
+      cves: state.cves, ips: [], domains: [], hashes: [], nucleiPaths: [],
+      software: [], binaries: [], fixedSummary: [], keywords: [], sources: [], epssMax: null
+    };
+    const cves = isCveTarget ? (state.cves.length ? state.cves : intel.cves || []) : [];
+    const isBulk = cves.length > 1;
+
+    const software = uniq(isCveTarget ? (intel.software || []) : state.techSoftware);
+    const binaries = uniq(isCveTarget ? (intel.binaries || []) : state.techBinaries);
+    const alertTerms = uniq(isCveTarget ? cves : (state.techAlerts.length ? state.techAlerts : software.slice(0, 6)));
+    const ips = uniq([...(isCveTarget ? intel.ips || [] : []), ...state.extraIocs.ips]);
+    const domains = uniq([...(isCveTarget ? intel.domains || [] : []), ...state.extraIocs.domains]);
+    const hashes = uniq([...(isCveTarget ? intel.hashes || [] : []), ...state.extraIocs.hashes]);
+    const keywords = uniq([...(isCveTarget ? intel.nucleiPaths || [] : []), ...state.extraIocs.keywords]);
+    const fixedSummary = isCveTarget ? (intel.fixedSummary || []) : [];
+
+    if (isCveTarget && !cves.length) {
+      return "// Enter a CVE ID (e.g. CVE-2025-29927) or paste an advisory above to generate your KQL query.";
+    }
+    if (!isCveTarget && !software.length && !binaries.length) {
+      return "// Choose a software/tech preset or enter at least one software keyword above.";
+    }
+
+    const baseLabel = isCveTarget
+      ? (isBulk ? `Bulk-${cves.length}-CVEs` : cves[0])
+      : (state.techLabel || "Custom-Software");
+    lastFilename = `${baseLabel}-${state.detail}.kql`;
+
     const lines = [];
-    lines.push(`// Name: ${label}-${includeDevices ? "IOC-and-Device-Hunt" : "IOC-Hunt"}`);
-    lines.push(`// Purpose: Hunt ${includeDevices ? "known IOCs, exploit paths, alerts & TVM affected devices" : "post-exploitation IOCs (IPs, domains/URLs, hashes, exploit paths & alerts) only"} for ${cves.join(", ")}.`);
-    if (intel.sources.length > 0) {
-      lines.push(`// Intel Sources: ${intel.sources.join(", ")}`);
+    lines.push(`// Name: ${baseLabel}-${state.detail === "quick" ? "Quick-List" : state.detail === "full" ? "Full-Investigation" : "Triage-Summary"}`);
+    if (isCveTarget) {
+      lines.push(`// Target CVEs (${cves.length}): ${cves.join(", ")}`);
+      if (fixedSummary.length) lines.push(`// Resolved Affected Tech & Fixed Versions: ${fixedSummary.slice(0, 4).join(" | ")}`);
+      if (intel.sources && intel.sources.length) lines.push(`// Live Intel Sources: ${intel.sources.join(", ")}`);
+    } else {
+      lines.push(`// Target Software / Tech: ${software.join(", ") || binaries.join(", ")}`);
     }
-    if (!hasIps && !hasDomains && !hasHashes) {
-      lines.push(`// Tip: No public IP/domain/hash IOCs reported yet — hunting exploit keywords & Defender alerts (expand "+ Paste extra IOCs" to add custom indicators).`);
-    }
-    lines.push(`// Platform: ${state.platform === "sentinel" ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | Lookback: ${state.lookback}`);
+    lines.push(`// Platform: ${platLabel} | Lookback: ${state.lookback}`);
     lines.push(`// *************************************************************************`);
     lines.push(`let Lookback = ${state.lookback};`);
-    if (isBulk) {
-      lines.push(`let TargetCves = ${fmtDynamic(cves)};`);
-    } else {
-      lines.push(`let TargetCve = "${escKql(cves[0])}";`);
+    if (isCveTarget) {
+      lines.push(isBulk ? `let TargetCves = ${fmtDynamic(cves)};` : `let TargetCve = "${escKql(cves[0])}";`);
     }
-    if (hasIps) lines.push(`let KnownIocIPs = ${fmtDynamic(ips)};`);
-    if (hasDomains) lines.push(`let KnownIocDomains = ${fmtDynamic(domains)};`);
-    if (hasHashes) lines.push(`let KnownIocHashes = ${fmtDynamic(hashes)};`);
-    if (hasKeywords) lines.push(`let ExploitKeywords = ${fmtDynamic(keywords)};`);
-    if (hasSoftware) lines.push(`let TargetSoftware = ${fmtDynamic(software)};`);
+    if (software.length && (state.includeVersions || !isCveTarget)) {
+      lines.push(`let TargetSoftware = ${fmtDynamic(software)};`);
+    }
+    if (binaries.length && (state.includeIocs || !isCveTarget)) {
+      lines.push(`let TargetBinaries = ${fmtDynamic(binaries)};`);
+    }
+    if (fixedSummary.length) {
+      lines.push(`let KnownFixedGuidance = "${escKql(fixedSummary.slice(0, 3).join(" | "))}";`);
+    }
+    if (state.includeIocs && ips.length) lines.push(`let KnownIocIPs = ${fmtDynamic(ips.slice(0, 50))};`);
+    if (state.includeIocs && domains.length) lines.push(`let KnownIocDomains = ${fmtDynamic(domains.slice(0, 50))};`);
+    if (state.includeIocs && hashes.length) lines.push(`let KnownIocHashes = ${fmtDynamic(hashes.slice(0, 50))};`);
+    if (state.includeIocs && keywords.length) lines.push(`let ExploitPaths = ${fmtDynamic(keywords.slice(0, 20))};`);
+    if (state.includeIocs) {
+      lines.push(`let SuspiciousChildren = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe", "certutil.exe", "mshta.exe", "sh", "bash", "curl", "wget", "nc", "ncat"]);`);
+    }
 
     const legs = [];
 
-    if (includeDevices) {
-      // 1. Direct TVM CVE Exposure
+    // Leg 1: TVM Vulnerability Confirmation (CVE ID match or Tech software match)
+    if (isCveTarget) {
       legs.push([
         `    DeviceTvmSoftwareVulnerabilities`,
         `    | where ${isBulk ? "CveId in~ (TargetCves)" : "CveId =~ TargetCve"}`,
         `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
-        `              Signal = "Vulnerable (TVM CVE)",`,
-        `              Indicator = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")"),`,
-        `              Detail = strcat("Severity: ", VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate)`
+        `              Kind = "TVM Confirmed CVE",`,
+        `              Value = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")"),`,
+        `              Severity = VulnerabilitySeverityLevel,`,
+        `              Detail = strcat(VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate)`
       ].join("\n"));
-
-      // 2. Software Inventory fallback
-      if (hasSoftware) {
-        legs.push([
-          `    DeviceTvmSoftwareInventory`,
-          `    | where SoftwareName has_any (TargetSoftware)`,
-          `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
-          `              Signal = "Affected software installed",`,
-          `              Indicator = strcat(SoftwareName, " ", SoftwareVersion),`,
-          `              Detail = strcat("Vendor: ", SoftwareVendor, " | OS: ", OSPlatform)`
-        ].join("\n"));
-      }
-    }
-
-    // 3. Network IOCs
-    if (hasIps || hasDomains || hasKeywords) {
-      const netConds = [];
-      if (hasIps) netConds.push(`RemoteIP in (KnownIocIPs)`);
-      if (hasDomains) netConds.push(`RemoteUrl has_any (KnownIocDomains)`);
-      if (hasKeywords) netConds.push(`RemoteUrl has_any (ExploitKeywords)`);
-      const isDirectIoc = hasIps || hasDomains;
-      const sigExpr = isDirectIoc
-        ? `iff(${[hasIps ? "RemoteIP in (KnownIocIPs)" : "", hasDomains ? "RemoteUrl has_any (KnownIocDomains)" : ""].filter(Boolean).join(" or ")}, "Known IOC hit (Network)", "Exploit keyword hit (Network)")`
-        : `"Exploit keyword hit (Network)"`;
-
+    } else if (software.length) {
       legs.push([
-        `    DeviceNetworkEvents`,
-        `    | where ${tsCol} > ago(Lookback)`,
-        `    | where ${netConds.join("\n        or ")}`,
-        `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
-        `              Signal = ${sigExpr},`,
-        `              Indicator = strcat(RemoteIP, ":", tostring(RemotePort), iff(isnotempty(RemoteUrl), strcat(" | ", RemoteUrl), "")),`,
-        `              Detail = strcat("Proc: ", InitiatingProcessFileName, " | Action: ", ActionType, " | Cmd: ", InitiatingProcessCommandLine)`
+        `    DeviceTvmSoftwareVulnerabilities`,
+        `    | where SoftwareName has_any (TargetSoftware)`,
+        `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
+        `              Kind = "TVM Confirmed CVE",`,
+        `              Value = strcat(CveId, " (", SoftwareName, " ", SoftwareVersion, ")"),`,
+        `              Severity = VulnerabilitySeverityLevel,`,
+        `              Detail = strcat(VulnerabilitySeverityLevel, " | Fix: ", RecommendedSecurityUpdate)`
       ].join("\n"));
     }
 
-    // 4. Process Command-Line & Hash IOCs
-    if (hasHashes || hasKeywords) {
-      const pConds = [];
-      if (hasHashes) pConds.push(`SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`);
-      if (hasKeywords) pConds.push(`ProcessCommandLine has_any (ExploitKeywords) or FileName has_any (ExploitKeywords)`);
-      const pSig = hasHashes
-        ? `iff(SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes), "Known IOC hit (Process Hash)", "Exploit keyword hit (Process)")`
-        : `"Exploit keyword hit (Process)"`;
+    // Leg 2: Installed Software & Version Inventory (catches hosts even before TVM flags the CVE!)
+    if (software.length && (state.includeVersions || !isCveTarget)) {
+      legs.push([
+        `    DeviceTvmSoftwareInventory`,
+        `    | where SoftwareName has_any (TargetSoftware)`,
+        `    | project EventTime = datetime(null), DeviceId, DeviceName,`,
+        `              Kind = "Installed Software Version",`,
+        `              Value = strcat(SoftwareName, " ", SoftwareVersion),`,
+        `              Severity = "",`,
+        `              Detail = strcat("Vendor: ", SoftwareVendor, " | OS: ", OSPlatform)`
+      ].join("\n"));
+    }
 
+    // Leg 3: Active Processes & Suspicious Child Shells
+    if (binaries.length && (state.includeIocs || !isCveTarget)) {
       legs.push([
         `    DeviceProcessEvents`,
         `    | where ${tsCol} > ago(Lookback)`,
-        `    | where ${pConds.join("\n        or ")}`,
+        `    | extend IsTargetProc = FileName in~ (TargetBinaries)`,
+        state.includeIocs ? `    | extend IsSuspiciousChild = InitiatingProcessFileName in~ (TargetBinaries) and FileName in~ (SuspiciousChildren)` : `    | extend IsSuspiciousChild = false`,
+        `    | where IsTargetProc or IsSuspiciousChild`,
         `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
-        `              Signal = ${pSig},`,
-        `              Indicator = iff(isnotempty(SHA256), strcat(FileName, " [", SHA256, "]"), FileName),`,
-        `              Detail = strcat("Parent: ", InitiatingProcessFileName, " | Account: ", AccountName, " | Cmd: ", ProcessCommandLine)`
+        `              Kind = iff(IsSuspiciousChild, "Suspicious Child Shell", "Active Process"),`,
+        `              Value = FileName,`,
+        `              Severity = iff(IsSuspiciousChild, "Critical", ""),`,
+        `              Detail = strcat("Parent: ", InitiatingProcessFileName, " | Cmd: ", substring(ProcessCommandLine, 0, 180))`
       ].join("\n"));
     }
 
-    // 5. File Hash IOCs
-    if (hasHashes) {
+    // Leg 4: Post-Exploitation Network / Hash IOCs
+    if (state.includeIocs && (ips.length || domains.length || keywords.length)) {
+      const nConds = [];
+      if (ips.length) nConds.push("RemoteIP in (KnownIocIPs)");
+      if (domains.length) nConds.push("RemoteUrl has_any (KnownIocDomains)");
+      if (keywords.length) nConds.push("RemoteUrl has_any (ExploitPaths)");
       legs.push([
-        `    DeviceFileEvents`,
-        `    | where ${tsCol} > ago(Lookback)`,
-        `    | where SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes)`,
+        `    DeviceNetworkEvents`,
+        `    | where ${tsCol} > ago(Lookback) and (${nConds.join(" or ")})`,
         `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
-        `              Signal = "Known IOC hit (File Hash)",`,
-        `              Indicator = strcat(FileName, " [", coalesce(SHA256, SHA1, MD5), "]"),`,
-        `              Detail = strcat("Path: ", FolderPath, " | Action: ", ActionType, " | InitProc: ", InitiatingProcessFileName)`
+        `              Kind = "Post-Exploit IOC Hit",`,
+        `              Value = strcat(RemoteIP, ":", tostring(RemotePort), " ", RemoteUrl),`,
+        `              Severity = "Critical",`,
+        `              Detail = strcat("Proc: ", InitiatingProcessFileName, " | ", substring(InitiatingProcessCommandLine, 0, 160))`
+      ].join("\n"));
+    }
+    if (state.includeIocs && hashes.length) {
+      legs.push([
+        `    DeviceProcessEvents`,
+        `    | where ${tsCol} > ago(Lookback) and (SHA256 in~ (KnownIocHashes) or SHA1 in~ (KnownIocHashes) or MD5 in~ (KnownIocHashes))`,
+        `    | project EventTime = ${tsCol}, DeviceId, DeviceName,`,
+        `              Kind = "Post-Exploit IOC Hit",`,
+        `              Value = strcat(FileName, " [", coalesce(SHA256, SHA1, MD5), "]"),`,
+        `              Severity = "Critical",`,
+        `              Detail = substring(ProcessCommandLine, 0, 180)`
       ].join("\n"));
     }
 
-    // 6. Related Defender Alerts
-    const alertConds = [isBulk ? `Title has_any (TargetCves)` : `Title contains TargetCve`];
-    if (hasSoftware) alertConds.push(`Title has_any (TargetSoftware)`);
-    legs.push([
-      `    AlertInfo`,
-      `    | where ${tsCol} > ago(Lookback)`,
-      `    | where ${alertConds.join(" or ")}`,
-      `    | project AlertId, AlertTime = ${tsCol}, Title, Severity`,
-      `    | join kind=inner (`,
-      `        AlertEvidence`,
-      `        | where ${tsCol} > ago(Lookback)`,
-      `        | where isnotempty(DeviceId)`,
-      `        | summarize by AlertId, DeviceId`,
-      `    ) on AlertId`,
-      `    | project EventTime = AlertTime, DeviceId, DeviceName = "",`,
-      `              Signal = "Related Defender alert",`,
-      `              Indicator = Title,`,
-      `              Detail = strcat("Alert: ", AlertId, " | Severity: ", Severity)`
-    ].join("\n"));
+    // Leg 5: Related Defender Alerts
+    if (state.includeIocs && alertTerms.length) {
+      legs.push([
+        `    AlertInfo`,
+        `    | where ${tsCol} > ago(Lookback) and Title has_any (${fmtDynamic(alertTerms.slice(0, 10))})`,
+        `    | project AlertId, AlertTime = ${tsCol}, Title, Severity`,
+        `    | join kind=inner (AlertEvidence | where ${tsCol} > ago(Lookback) and isnotempty(DeviceId) | summarize by AlertId, DeviceId) on AlertId`,
+        `    | project EventTime = AlertTime, DeviceId, DeviceName = "",`,
+        `              Kind = "Active Defender Alert", Value = Title, Severity, Detail = strcat("Alert: ", AlertId, " | ", Severity)`
+      ].join("\n"));
+    }
 
-    lines.push(`union`);
-    lines.push(legs.map((l) => `(\n${l}\n)`).join(",\n"));
-    lines.push(`| where isnotempty(DeviceId)`);
+    lines.push(`let RawHits = ${legs.length > 1 ? `union\n${legs.map((l) => `(\n${l}\n)`).join(",\n")}` : legs[0].replace(/^    /gm, "")}`);
+    lines.push(`| where isnotempty(DeviceId);`);
+
+    // Materialize matched devices once so optional joins stay fast!
+    if (state.includeTopCves || state.includeNetwork) {
+      lines.push(`let CandidateDevices = materialize(RawHits | distinct DeviceId);`);
+    }
+
+    // Top 15 Defender CVEs per matched device
+    if (state.includeTopCves && state.detail !== "quick") {
+      lines.push(`let TopDeviceCves = DeviceTvmSoftwareVulnerabilities`);
+      lines.push(`    | where DeviceId in (CandidateDevices)`);
+      lines.push(`    | extend SevRank = case(VulnerabilitySeverityLevel =~ "Critical", 1, VulnerabilitySeverityLevel =~ "High", 2, VulnerabilitySeverityLevel =~ "Medium", 3, 4)`);
+      lines.push(`    | order by DeviceId asc, SevRank asc, CvssScore desc`);
+      lines.push(`    | summarize`);
+      lines.push(`        TopCves = make_set(strcat(CveId, " [", VulnerabilitySeverityLevel, " ", SoftwareName, "]"), 15),`);
+      lines.push(`        TotalCritHighCves = countif(VulnerabilitySeverityLevel in~ ("Critical", "High"))`);
+      lines.push(`      by DeviceId;`);
+    }
+
+    // Optional 7-day DeviceNetworkEvents Inbound / NAT Exposure & Notable Open Ports
+    if (state.includeNetwork && state.detail !== "quick") {
+      lines.push(`let NetworkExposure = DeviceNetworkEvents`);
+      lines.push(`    | where ${tsCol} > ago(7d) and DeviceId in (CandidateDevices)`);
+      lines.push(`    | where ActionType in ("InboundConnectionAccepted", "ListeningConnectionCreated")`);
+      lines.push(`    | extend IsPublicInbound = (ActionType == "InboundConnectionAccepted" and RemoteIPType == "Public")`);
+      lines.push(`    | extend IsNotablePort = LocalPort in (21, 22, 23, 25, 53, 135, 139, 445, 1433, 1521, 2375, 3306, 3389, 5432, 5900, 5985, 5986, 6379, 8000, 8080, 8443, 9200) or (LocalPort > 1024 and LocalPort < 49152)`);
+      lines.push(`    | summarize`);
+      lines.push(`        PublicInboundHits = countif(IsPublicInbound),`);
+      lines.push(`        PublicInboundIPs = make_set_if(RemoteIP, IsPublicInbound, 10),`);
+      lines.push(`        NotableOpenPorts = make_set_if(tostring(LocalPort), IsNotablePort, 15)`);
+      lines.push(`      by DeviceId;`);
+    }
+
+    lines.push(`RawHits`);
     lines.push(`| summarize`);
     lines.push(`    ObservedName = take_any(DeviceName),`);
-    lines.push(`    IocHits = countif(Signal startswith "Known IOC hit"),`);
-    lines.push(`    KeywordHits = countif(Signal startswith "Exploit keyword hit"),`);
-    lines.push(`    AlertHits = countif(Signal == "Related Defender alert"),`);
-    if (includeDevices) {
-      lines.push(`    IsVulnerableCve = countif(Signal == "Vulnerable (TVM CVE)") > 0,`);
-      lines.push(`    IsSoftwarePresent = countif(Signal == "Affected software installed") > 0,`);
-    }
-    lines.push(`    MatchedIndicators = make_set(Indicator, 25),`);
+    lines.push(`    ConfirmedCveHits = countif(Kind == "TVM Confirmed CVE"),`);
+    lines.push(`    MatchedCves = make_set_if(Value, Kind == "TVM Confirmed CVE", 15),`);
+    lines.push(`    InstalledVersions = make_set_if(Value, Kind == "Installed Software Version", 15),`);
+    lines.push(`    IocHits = countif(Kind in ("Post-Exploit IOC Hit", "Suspicious Child Shell")),`);
+    lines.push(`    AlertHits = countif(Kind == "Active Defender Alert"),`);
+    lines.push(`    ActiveAlerts = make_set_if(Value, Kind == "Active Defender Alert", 10),`);
     lines.push(`    LastActivity = max(EventTime),`);
-    lines.push(`    Evidence = make_set_if(strcat(tostring(EventTime), " | ", Signal, " | ", Detail), Signal !in ("Vulnerable (TVM CVE)", "Affected software installed"), 20)`);
+    lines.push(`    ActivityExamples = make_set_if(strcat(tostring(EventTime), " | ", Kind, " | ", Value, " | ", Detail), Kind != "Active Process", 15)`);
     lines.push(`  by DeviceId`);
+
+    if (state.includeTopCves && state.detail !== "quick") {
+      lines.push(`| join kind=leftouter TopDeviceCves on DeviceId`);
+    }
+    if (state.includeNetwork && state.detail !== "quick") {
+      lines.push(`| join kind=leftouter NetworkExposure on DeviceId`);
+    }
+
+    // DeviceInfo join (also carries Tenancy when multi-tenant is enabled)
     lines.push(`| join kind=leftouter (`);
     lines.push(`    DeviceInfo`);
     lines.push(`    | where ${tsCol} > ago(Lookback)`);
     lines.push(`    | summarize arg_max(${tsCol}, *) by DeviceId`);
-    lines.push(`    | project DeviceId, InventoryName = DeviceName, OSPlatform, DeviceCategory, IsInternetFacing, ExposureLevel, PublicIP`);
+    lines.push(`    | project DeviceId, InventoryName = DeviceName${isMulti ? `, Tenancy = ${tenantExpr}` : ""}, OSPlatform, OSVersionInfo, DeviceCategory, IsInternetFacing, ExposureLevel, PublicIP`);
     lines.push(`) on DeviceId`);
     lines.push(`| extend DeviceName = coalesce(InventoryName, ObservedName, DeviceId)`);
-    if (includeDevices) {
-      lines.push(`| extend TriagePriority = case(`);
-      lines.push(`    IocHits > 0, "1 - CRITICAL: Confirmed Known IOC hit — Isolate & Investigate",`);
-      lines.push(`    AlertHits > 0 or KeywordHits > 0, "2 - HIGH: Related alert or exploit keyword observed",`);
-      lines.push(`    IsVulnerableCve and IsInternetFacing == true, "3 - URGENT PATCH: Vulnerable internet-facing host",`);
-      lines.push(`    IsVulnerableCve and ExposureLevel =~ "High", "4 - ELEVATED: Vulnerable high-exposure host",`);
-      lines.push(`    IsVulnerableCve, "5 - PATCH: Vulnerable internal host",`);
-      lines.push(`    "6 - AUDIT: Target software installed (verify version)"`);
-      lines.push(`)`);
-      lines.push(`| extend PatchWave = case(`);
-      lines.push(`    IocHits > 0 or AlertHits > 0, "IR / Isolate",`);
-      lines.push(`    IsInternetFacing == true, "Wave 1",`);
-      lines.push(`    ExposureLevel =~ "High", "Wave 2",`);
-      lines.push(`    IsVulnerableCve, "Wave 3",`);
-      lines.push(`    "Wave 4"`);
-      lines.push(`)`);
-      lines.push(`| project TriagePriority, PatchWave, DeviceName, DeviceId, OSPlatform, IsInternetFacing, PublicIP, ExposureLevel, IocHits, KeywordHits, AlertHits, IsVulnerableCve, MatchedIndicators, LastActivity, Evidence`);
-      lines.push(`| order by TriagePriority asc, IocHits desc, LastActivity desc`);
-    } else {
-      lines.push(`| extend TriagePriority = case(`);
-      lines.push(`    IocHits > 0, "1 - CRITICAL: Confirmed Known IOC hit — Isolate & Investigate",`);
-      lines.push(`    AlertHits > 0, "2 - HIGH: Related Defender alert triggered",`);
-      lines.push(`    "3 - MEDIUM: Exploit path or keyword observed"`);
-      lines.push(`)`);
-      lines.push(`| project TriagePriority, DeviceName, DeviceId, OSPlatform, IsInternetFacing, PublicIP, ExposureLevel, IocHits, KeywordHits, AlertHits, MatchedIndicators, LastActivity, Evidence`);
-      lines.push(`| order by TriagePriority asc, IocHits desc, LastActivity desc`);
+
+    // --------------------------------------------------------------------------
+    // OUTPUT LEVEL 1: QUICK LIST (Minimal DeviceName + Tenancy + Matched Version/CVE)
+    // --------------------------------------------------------------------------
+    if (state.detail === "quick") {
+      lines.push(`| project DeviceName${isMulti ? ", Tenancy" : ""}, ConfirmedCveHits, MatchedCves, InstalledVersions${fixedSummary.length ? ", KnownFixedGuidance" : ""}`);
+      lines.push(`| order by ConfirmedCveHits desc, DeviceName asc`);
+      return lines.join("\n");
     }
 
+    // Compute PriorityTier + Dynamic Plain-English TriageSummary Sentence
+    lines.push(`| extend LegacyOS = OSPlatform in~ ("WindowsServer2012", "WindowsServer2012R2", "WindowsServer2008", "WindowsServer2008R2", "Windows7", "Windows8", "Windows81"),`);
+    lines.push(`         IsVulnerable = ConfirmedCveHits > 0,`);
+    if (state.includeTopCves) lines.push(`         TotalCritHighCves = coalesce(TotalCritHighCves, 0),`);
+    if (state.includeNetwork) {
+      lines.push(`         PublicInboundHits = coalesce(PublicInboundHits, 0),`);
+      lines.push(`         IsExposed = (IsInternetFacing == true or coalesce(PublicInboundHits, 0) > 0),`);
+      lines.push(`         InternetExposure = case(coalesce(PublicInboundHits, 0) > 0, strcat("Yes (NAT/Inbound public traffic: ", PublicInboundHits, ")"), IsInternetFacing == true, "Yes (Defender)", isnull(IsInternetFacing), "Unknown", "No")`);
+    } else {
+      lines.push(`         IsExposed = (IsInternetFacing == true),`);
+      lines.push(`         InternetExposure = case(IsInternetFacing == true, "Yes", isnull(IsInternetFacing), "Unknown", "No")`);
+    }
+
+    lines.push(`| extend TriagePriority = case(`);
+    lines.push(`    IocHits > 0 or AlertHits > 0, "1 - CRITICAL: Active IOC hit, suspicious shell, or Defender alert",`);
+    lines.push(`    IsVulnerable and IsExposed, "2 - URGENT PATCH: Internet-exposed confirmed vulnerable device",`);
+    lines.push(`    IsVulnerable and (LegacyOS or ExposureLevel =~ "High"), "3 - ELEVATED: High-exposure or outdated OS vulnerable device",`);
+    lines.push(`    IsVulnerable, "4 - PATCH: Confirmed vulnerable internal device",`);
+    lines.push(`    IsExposed, "5 - AUDIT: Internet-exposed host with target software (verify version)",`);
+    lines.push(`    "6 - INFO: Target software present (verify version)"`);
+    lines.push(`)`);
+
+    // Plain-English TriageSummary sentence built dynamically ONLY from checks that hit!
+    const reasonParts = [
+      `iff(IsExposed, dynamic([${state.includeNetwork ? 'iff(PublicInboundHits > 0, "internet exposed (NAT/inbound traffic)", "internet exposed")' : '"internet exposed"'}]), dynamic([]))`,
+      `iff(LegacyOS, dynamic([strcat("outdated OS (", OSPlatform, ")")]), dynamic([]))`,
+      `iff(ConfirmedCveHits > 0, dynamic([strcat(tostring(ConfirmedCveHits), " confirmed target CVE(s)")]), dynamic([]))`,
+      state.includeTopCves ? `iff(TotalCritHighCves > 0, dynamic([strcat(tostring(TotalCritHighCves), " known critical/high device CVEs")]), dynamic([]))` : "",
+      `iff(IocHits > 0, dynamic([strcat(tostring(IocHits), " post-exploit IOC/shell hit(s)")]), dynamic([]))`,
+      `iff(AlertHits > 0, dynamic([strcat(tostring(AlertHits), " active Defender alert(s)")]), dynamic([]))`,
+      state.includeNetwork ? `iff(array_length(NotableOpenPorts) > 0, dynamic([strcat("notable ports: ", strcat_array(NotableOpenPorts, ","))]), dynamic([]))` : ""
+    ].filter(Boolean);
+
+    lines.push(`| extend TriageSummary = strcat(`);
+    lines.push(`    case(IocHits > 0 or AlertHits > 0, "Critical investigate", IsVulnerable and IsExposed, "Urgent patch", IsVulnerable, "Patch required", "Audit"),`);
+    lines.push(`    ": ",`);
+    lines.push(`    iff(array_length(array_concat(${reasonParts.join(", ")})) > 0, strcat_array(array_concat(${reasonParts.join(", ")}), ", "), "target software detected — verify version")`);
+    lines.push(`)`);
+
+    // --------------------------------------------------------------------------
+    // OUTPUT LEVEL 2: TRIAGE SUMMARY (Concise Priority + TriageSummary + Top 15 CVEs)
+    // --------------------------------------------------------------------------
+    if (state.detail === "summary") {
+      const cols = [
+        "TriagePriority",
+        "TriageSummary",
+        "DeviceName",
+        isMulti ? "Tenancy" : "",
+        "InternetExposure",
+        "OSPlatform",
+        "LegacyOS",
+        "InstalledVersions",
+        fixedSummary.length ? "KnownFixedGuidance" : "",
+        "MatchedCves",
+        state.includeTopCves ? "TopCves" : "",
+        state.includeNetwork ? "NotableOpenPorts" : "",
+        "ActiveAlerts"
+      ].filter(Boolean);
+      lines.push(`| project ${cols.join(", ")}`);
+      lines.push(`| order by TriagePriority asc, ConfirmedCveHits desc`);
+      return lines.join("\n");
+    }
+
+    // --------------------------------------------------------------------------
+    // OUTPUT LEVEL 3: FULL INVESTIGATION DUMP
+    // --------------------------------------------------------------------------
+    const fullCols = [
+      "TriagePriority",
+      "TriageSummary",
+      "DeviceName",
+      isMulti ? "Tenancy" : "",
+      "DeviceId",
+      "OSPlatform",
+      "OSVersionInfo",
+      "DeviceCategory",
+      "InternetExposure",
+      "PublicIP",
+      "ExposureLevel",
+      "LegacyOS",
+      "InstalledVersions",
+      fixedSummary.length ? "KnownFixedGuidance" : "",
+      "MatchedCves",
+      state.includeTopCves ? "TopCves" : "",
+      state.includeNetwork ? "NotableOpenPorts" : "",
+      state.includeNetwork ? "PublicInboundIPs" : "",
+      "ActiveAlerts",
+      "IocHits",
+      "LastActivity",
+      "ActivityExamples"
+    ].filter(Boolean);
+    lines.push(`| project ${fullCols.join(", ")}`);
+    lines.push(`| order by TriagePriority asc, IocHits desc, ConfirmedCveHits desc`);
     return lines.join("\n");
   };
 
-  const highlightKql = (code) => {
-    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-    return code.split("\n").map((line) => {
-      if (/^\s*\/\//.test(line)) return `<span class="hl-cmt">${esc(line)}</span>`;
-      const parts = line.split(/("(?:[^"\\]|\\.)*")/g);
-      return parts.map((part, idx) => {
-        if (idx % 2 === 1) return `<span class="hl-str">${esc(part)}</span>`;
-        let html = esc(part);
-        html = html.replace(/\b(DeviceTvmSoftwareVulnerabilities|DeviceTvmSoftwareInventory|DeviceProcessEvents|DeviceNetworkEvents|DeviceFileEvents|AlertInfo|AlertEvidence|DeviceInfo)\b/g, '<span class="hl-tbl">$1</span>');
-        html = html.replace(/\b(let|union|where|project|extend|summarize|join|by|on|order|asc|desc|case|iff|dynamic|and|or|not|in~|in|has_any|contains|startswith|strcat|make_set_if|make_set|countif|arg_max|take_any|coalesce|isnotempty|tostring|datetime|ago|max)\b/g, '<span class="hl-kw">$1</span>');
-        html = html.replace(/\b(\d+[dh]?|true|false|null)\b/g, '<span class="hl-num">$1</span>');
-        return html;
-      }).join("");
+  // Syntax highlighter
+  const highlightKql = (code) =>
+    code.split("\n").map((line) => {
+      const trimmed = line.trimStart();
+      if (trimmed.startsWith("//")) return `<span class="kql-cmt">${escHtml(line)}</span>`;
+      let out = escHtml(line);
+      out = out.replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)/g, '<span class="kql-str">$1</span>');
+      out = out.replace(/\b(let|union|where|project|summarize|extend|join|order by|distinct|coalesce|strcat|strcat_array|array_concat|make_set|make_set_if|countif|take_any|arg_max|iff|case|ago|dynamic|materialize|column_ifexists|tostring|isnull|isnotempty|has_any|in~|in|and|or|by|on|asc|desc|kind=leftouter|kind=inner)\b/g, '<span class="kql-kw">$1</span>');
+      out = out.replace(/\b(DeviceTvmSoftwareVulnerabilities|DeviceTvmSoftwareInventory|DeviceNetworkEvents|DeviceProcessEvents|DeviceFileEvents|DeviceInfo|AlertInfo|AlertEvidence|UrlClickEvents)\b/g, '<span class="kql-tbl">$1</span>');
+      return out;
     }).join("\n");
-  };
 
   const renderOutput = () => {
-    const kql = buildKql();
-    lastKql = kql;
-    const modeSuffix = state.mode === "device" ? "Affected-Devices" : (state.mode === "ioc" ? "IOC-Hunt" : "IOC-and-Devices");
-    const modeLabel = state.mode === "device" ? "Affected Devices" : (state.mode === "ioc" ? "IOC Hunt" : "IOC + Devices");
-    lastFilename = state.cves.length > 1
-      ? `Bulk-${state.cves.length}-CVEs-${modeSuffix}.kql`
-      : (state.cves[0] ? `${state.cves[0]}-${modeSuffix}.kql` : `CVE-${modeSuffix}.kql`);
-    codeEl.innerHTML = highlightKql(kql);
+    lastKql = buildKql();
+    codeEl.innerHTML = highlightKql(lastKql);
     $("kb-filename").textContent = lastFilename;
-    $("kb-stat-lines").textContent = `${kql.split("\n").length} lines`;
-    $("kb-stat-platform").textContent = `${state.platform === "sentinel" ? "Sentinel" : "Defender XDR"} · ${modeLabel} · ${state.lookback}`;
+    $("kb-stat-lines").textContent = `${lastKql.split("\n").length} lines`;
+    const platStr = state.platform === "sentinel" ? "Sentinel" : "Defender XDR";
+    const tenStr = state.tenant === "multi" ? "Multi-Tenant" : "Single-Tenant";
+    const detStr = state.detail === "quick" ? "Quick List" : state.detail === "full" ? "Full Dump" : "Triage Summary";
+    $("kb-stat-platform").textContent = `${platStr} · ${tenStr} · ${detStr} · ${state.lookback}`;
     syncShareUrl();
-    renderIntelCard();
   };
 
   const renderIntelCard = () => {
     const card = $("kb-intel-card");
     const pivots = $("kb-pivots");
-    const intel = state.intel;
-    if (!intel || state.cves.length === 0) {
+    if (state.target !== "cve" || !state.intel || !state.cves.length) {
       card.classList.add("is-hidden");
-      pivots.innerHTML = "";
+      if (pivots) pivots.innerHTML = "";
       return;
     }
+    const i = state.intel;
+    const isBulk = state.cves.length > 1;
+    const ips = uniq([...(i.ips || []), ...state.extraIocs.ips]);
+    const domains = uniq([...(i.domains || []), ...state.extraIocs.domains]);
+    const hashes = uniq([...(i.hashes || []), ...state.extraIocs.hashes]);
+    const totalIocs = ips.length + domains.length + hashes.length;
 
-    const cves = state.cves;
-    const isBulk = cves.length > 1;
-    const primaryCve = cves[0];
-    const ips = uniq([...(intel.ips || []), ...state.extraIocs.ips]);
-    const domains = uniq([...(intel.domains || []), ...state.extraIocs.domains]);
-    const hashes = uniq([...(intel.hashes || []), ...state.extraIocs.hashes]);
-    const keywords = uniq([...(intel.keywords || []), ...state.extraIocs.keywords]);
-    const pocs = Array.isArray(intel.pocs) ? intel.pocs : [];
-    const degraded = Array.isArray(intel.degraded) ? intel.degraded : [];
+    const badges = [
+      `<span class="badge badge-danger">${isBulk ? `${state.cves.length} CVEs` : escHtml(state.cves[0])}</span>`,
+      i.epssMax != null ? `<span class="badge badge-warn">Max EPSS ${(i.epssMax * 100).toFixed(1)}%</span>` : "",
+      (i.software || []).length ? `<span class="badge badge-cyan">Auto-Resolved Tech: ${escHtml(i.software.slice(0, 4).join(", "))}</span>` : "",
+      totalIocs ? `<span class="badge badge-accent">${totalIocs} Live IOCs</span>` : `<span class="badge badge-muted">0 Public IOCs Yet</span>`,
+      (i.nucleiPaths || []).length ? `<span class="badge badge-cyan">${i.nucleiPaths.length} Nuclei Paths</span>` : ""
+    ].filter(Boolean).join("");
 
-    const cveBadgesHtml = isBulk
-      ? `<span class="badge badge-accent">✓ ${cves.length} CVEs Merged</span>${cves.map((c) => `<a class="badge badge-muted" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c)}" target="_blank" rel="noopener">${escHtml(c)}</a>`).join("")}`
-      : `<span class="badge badge-accent">✓ ${escHtml(primaryCve)}</span>`;
-
-    const pocHtml = pocs.length > 0
-      ? `<div class="cve-poc-list" style="margin-top:0.5rem; margin-bottom:0;"><span class="badge badge-danger">PoCs (${pocs.length})</span>${pocs.slice(0, 8).map((p) => `<a class="badge badge-muted" href="${escHtml(p.url)}" target="_blank" rel="noopener">★${p.stars} ${escHtml(p.name)}</a>`).join("")}</div>`
+    const fixedHtml = (i.fixedSummary || []).length
+      ? `<div class="metric-dim mono" style="font-size:0.76rem; margin-top:0.45rem;"><strong>Affected / Fixed Versions:</strong> ${escHtml(i.fixedSummary.slice(0, 4).join(" · "))}</div>`
       : "";
 
-    const degradedHtml = degraded.length > 0
-      ? `<span class="badge badge-muted" title="Fallback active: baseline CVE KQL &amp; available sources are still included">⚠ Fallback (${escHtml(degraded.join(", "))})</span>`
-      : "";
-
-    card.classList.remove("is-hidden");
     card.innerHTML = `
       <div class="cve-intel-top">
-        ${cveBadgesHtml}
-        ${intel.cvss > 0 ? `<span class="cvss-pill ${intel.cvss >= 9.8 ? "cvss-max" : "cvss-high"}">CVSS ${intel.cvss.toFixed(1)}</span>` : ""}
-        ${intel.epssPct ? `<span class="epss-pill ${intel.epss >= 0.5 ? "epss-crit" : intel.epss >= 0.1 ? "epss-high" : "epss-med"}">EPSS ${escHtml(intel.epssPct)}</span>` : ""}
-        <span class="badge ${ips.length > 0 ? "badge-danger" : "badge-muted"}">${ips.length} IPs</span>
-        <span class="badge ${domains.length > 0 ? "badge-danger" : "badge-muted"}">${domains.length} Domains/URLs</span>
-        <span class="badge ${hashes.length > 0 ? "badge-danger" : "badge-muted"}">${hashes.length} Hashes</span>
-        <span class="badge ${keywords.length > 0 ? "badge-cyan" : "badge-muted"}">${keywords.length} Exploit Keywords</span>
-        ${(intel.sources || []).map((s) => `<span class="badge badge-muted">${escHtml(s)}</span>`).join("")}
-        ${degradedHtml}
+        <div class="cve-intel-badges">${badges}</div>
+        <div class="metric-dim mono" style="font-size:0.74rem;">Sources: ${escHtml((i.sources || []).join(", ") || "Local")}</div>
       </div>
-      ${intel.summary ? `<p class="cve-intel-desc">${escHtml(intel.summary.slice(0, 320))}${intel.summary.length > 320 ? "…" : ""}</p>` : ""}
-      ${pocHtml}
+      ${fixedHtml}
     `;
+    card.classList.remove("is-hidden");
 
-    pivots.innerHTML = `
-      <a class="mini-tab" href="/cve/?id=${encodeURIComponent(primaryCve)}" style="border-color:var(--accent); color:var(--accent);">🔎 Full CVE Breakdown →</a>
-      <a class="mini-tab" href="https://otx.alienvault.com/indicator/cve/${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">OTX ↗</a>
-      <a class="mini-tab" href="https://viz.greynoise.io/query/cve:${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">GreyNoise ↗</a>
-      <a class="mini-tab" href="https://www.virustotal.com/gui/search/${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">VirusTotal ↗</a>
-      <a class="mini-tab" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(primaryCve)}" target="_blank" rel="noopener">NVD ↗</a>
-    `;
+    if (pivots && state.cves.length === 1) {
+      const c = encodeURIComponent(state.cves[0]);
+      pivots.innerHTML = `
+        <a class="mini-tab" href="/cve/?id=${c}">🔎 CVE Deep-Dive ↗</a>
+        <a class="mini-tab" href="https://nvd.nist.gov/vuln/detail/${c}" target="_blank" rel="noopener noreferrer">NVD ↗</a>
+      `;
+    } else if (pivots) {
+      pivots.innerHTML = "";
+    }
   };
 
+  // ============================================================================
+  // Live CVE Enrichment (Worker /cve + Worker /?cve + Baked DB + GHSA + EPSS + Nuclei)
+  // ============================================================================
   const fetchSingleCveIntel = async (cve, iocDb) => {
-    const year = cve.split("-")[1];
-    const [detailWrap, ghsaWrap, epssWrap, pocWrap, nucleiWrap] = await Promise.all([
-      IOC_PROXY_URL
-        ? fetchJsonSafe(`${IOC_PROXY_URL}/cve?id=${encodeURIComponent(cve)}`, null, 7500)
-        : Promise.resolve({ ok: false, data: null }),
-      fetchJsonSafe(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}`, [], 5000),
-      fetchJsonSafe(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, null, 5000),
-      fetchJsonSafe(`https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/${year}/${cve}.json`, [], 5000),
-      fetchTextSafe(`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/${year}/${cve}.yaml`, "", 5000)
-    ]);
-
-    let proxyRes = detailWrap && detailWrap.ok && detailWrap.data && typeof detailWrap.data === "object" && !detailWrap.data.error ? detailWrap.data : null;
-    // Fallback to direct CVE.org CNA if Worker /cve failed
-    let directCveOrg = null;
-    if (!proxyRes) {
-      const orgWrap = await fetchJsonSafe(`https://cveawg.mitre.org/api/cve/${encodeURIComponent(cve)}`, null, 5500);
-      if (orgWrap.ok && orgWrap.data?.containers?.cna) directCveOrg = orgWrap.data.containers.cna;
+    const out = {
+      cve, ips: [], domains: [], hashes: [], nucleiPaths: [],
+      software: [], binaries: [], fixedSummary: [], sources: [], epss: null
+    };
+    const baked = iocDb && iocDb.cves ? iocDb.cves[cve] : null;
+    if (baked) {
+      out.ips.push(...(baked.ips || []));
+      out.domains.push(...(baked.domains || []));
+      out.hashes.push(...(baked.hashes || []));
+      out.nucleiPaths.push(...(baked.nucleiPaths || []));
+      out.sources.push("Pre-Cached DB");
     }
 
-    const ghsaRes = ghsaWrap ? ghsaWrap.data : [];
-    const epssRes = epssWrap ? epssWrap.data : null;
-    const pocRes = pocWrap ? pocWrap.data : [];
-    const nucleiRes = nucleiWrap ? nucleiWrap.data : "";
+    const year = (cve.match(/^CVE-(\d{4})-/) || [])[1] || "2025";
+    const [detailRes, ghsaRes, epssRes, nucleiRes] = await Promise.allSettled([
+      IOC_PROXY_URL ? fetchJsonSafe(`${IOC_PROXY_URL}/cve?id=${encodeURIComponent(cve)}`, null, 7500) : Promise.resolve({ ok: false }),
+      fetchJsonSafe(`https://api.github.com/advisories?cve_id=${encodeURIComponent(cve)}&per_page=1`, [], 4500),
+      fetchJsonSafe(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, null, 4000),
+      fetchTextSafe(`https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/http/cves/${year}/${cve}.yaml`, "", 4000)
+    ]);
 
-    const degraded = [];
-    if (IOC_PROXY_URL) {
-      if (!proxyRes) {
-        degraded.push("Live Proxy offline");
-      } else if (Array.isArray(proxyRes.degraded) && proxyRes.degraded.length > 0) {
-        degraded.push(...proxyRes.degraded.map((d) => `${d} unavailable`));
+    if (detailRes.status === "fulfilled" && detailRes.value?.ok && detailRes.value.data) {
+      const d = detailRes.value.data;
+      out.ips.push(...(d.ips || []));
+      out.domains.push(...(d.domains || []));
+      out.hashes.push(...(d.hashes || []));
+      if (d.epss && typeof d.epss.score === "number") out.epss = d.epss.score;
+      const derived = deriveTechFromAffected(d.affected || [], `${d.title || ""} ${d.description || ""}`);
+      out.software.push(...derived.software);
+      out.binaries.push(...derived.binaries);
+      out.fixedSummary.push(...derived.fixedSummary);
+      out.sources.push(...(d.sources || ["Live Worker"]));
+    }
+
+    if (ghsaRes.status === "fulfilled" && ghsaRes.value?.ok && Array.isArray(ghsaRes.value.data) && ghsaRes.value.data[0]) {
+      const g = ghsaRes.value.data[0];
+      out.sources.push("GHSA");
+      (g.vulnerabilities || []).forEach((v) => {
+        if (v?.package?.name) out.software.push(v.package.name.toLowerCase());
+        if (v?.first_patched_version) out.fixedSummary.push(`${v.package?.name || "pkg"} -> Fix: ${v.first_patched_version}`);
+      });
+    }
+
+    if (epssRes.status === "fulfilled" && epssRes.value?.ok && Array.isArray(epssRes.value.data?.data) && epssRes.value.data.data[0]) {
+      const s = parseFloat(epssRes.value.data.data[0].epss);
+      if (!Number.isNaN(s)) out.epss = s;
+    }
+
+    if (nucleiRes.status === "fulfilled" && nucleiRes.value?.ok && nucleiRes.value.data) {
+      const paths = parseNucleiYaml(nucleiRes.value.data);
+      if (paths.length) {
+        out.nucleiPaths.push(...paths);
+        out.sources.push("Nuclei");
       }
     }
 
-    const adv = Array.isArray(ghsaRes) && ghsaRes.length > 0 ? ghsaRes[0] : null;
-    const directDesc = directCveOrg?.descriptions?.find((d) => /^en/i.test(d.lang || ""))?.value || directCveOrg?.descriptions?.[0]?.value || "";
-    const summary = proxyRes?.description || directDesc || (adv ? (adv.description || adv.summary || "") : "");
-    const cvss = Math.max(
-      proxyRes?.cvss?.score || 0,
-      adv ? Math.max(adv.cvss?.score || 0, adv.cvss_severities?.cvss_v3?.score || 0, adv.cvss_severities?.cvss_v4?.score || 0) : 0
-    );
-    const pkgs = adv && Array.isArray(adv.vulnerabilities)
-      ? adv.vulnerabilities.map((v) => v?.package?.name).filter(Boolean)
-      : [];
-    const affectedProducts = [
-      ...(Array.isArray(proxyRes?.affected) ? proxyRes.affected.flatMap((a) => [a.product, a.vendor]) : []),
-      ...(Array.isArray(directCveOrg?.affected) ? directCveOrg.affected.flatMap((a) => [a.product, a.vendor]) : [])
-    ].filter((s) => s && s !== "Unknown" && s !== "Open Source" && !/^(n\/a|multiple|various|unspecified)$/i.test(s) && s.length >= 3 && s.length <= 48);
-
-    const epssRow = epssRes && Array.isArray(epssRes.data) && epssRes.data[0] ? epssRes.data[0] : null;
-    const epss = proxyRes?.epss?.score != null ? proxyRes.epss.score : (epssRow ? parseFloat(epssRow.epss) : null);
-
-    const baked = (iocDb && iocDb.cves && iocDb.cves[cve]) ? iocDb.cves[cve] : null;
-    const livePocs = Array.isArray(pocRes)
-      ? pocRes.sort((a, b) => (b.stargazers_count || 0) - (a.stargazers_count || 0)).slice(0, 5).map((p) => ({
-          name: p.name, url: p.html_url, stars: p.stargazers_count || 0
-        }))
-      : [];
-    const nucleiKeywords = parseNucleiYaml(nucleiRes);
-    const summaryKeywords = extractSummaryKeywords(cve, summary, pkgs);
-
-    const sources = [];
-    if (proxyRes && Array.isArray(proxyRes.sources)) sources.push(...proxyRes.sources);
-    if (directCveOrg) sources.push("CVE.org CNA");
-    if (baked && Array.isArray(baked.sources)) sources.push(...baked.sources);
-    if (adv) sources.push("GHSA");
-    if (epss !== null && !Number.isNaN(epss)) sources.push("FIRST EPSS");
-    if (nucleiKeywords.length > 0) sources.push("Nuclei Templates");
-    if (livePocs.length > 0) sources.push("PoC-in-GitHub");
-
-    const swGuess = [...affectedProducts, ...pkgs];
-    const swPatterns = [
-      ["cisco", /(cisco|secure firewall|asa|ftd|anyconnect|ios xe|webex)/i],
-      ["fortinet", /(fortinet|fortiweb|fortigate|fortios|forticlient|fortianalyzer|fortimanager)/i],
-      ["palo alto", /(palo alto|pan-os|globalprotect|cortex xdr)/i],
-      ["zscaler", /(zscaler|client connector)/i],
-      ["netskope", /netskope/i],
-      ["ubiquiti", /(ubiquiti|unifi|edgeos)/i],
-      ["veeam", /veeam/i],
-      ["hyper-v", /hyper-v/i],
-      ["vmware", /(vmware|esxi|vcenter|vmtools|broadcom)/i],
-      ["ivanti", /(ivanti|connect secure|pulse secure|epmm)/i],
-      ["citrix", /(citrix|netscaler)/i],
-      ["f5", /(f5|big-ip)/i],
-      ["juniper", /(juniper|junos)/i],
-      ["sonicwall", /sonicwall/i],
-      ["apache", /(apache|tomcat|httpd|activemq)/i],
-      ["nginx", /nginx/i],
-      ["php", /\bphp\b/i],
-      ["iis", /(\biis\b|internet information services|http\.sys)/i],
-      ["exchange", /exchange server/i],
-      ["sharepoint", /sharepoint/i],
-      ["screenconnect", /(screenconnect|connectwise)/i],
-      ["openssl", /openssl/i],
-      ["7-zip", /(7-zip|7zip)/i],
-      ["log4j", /log4j/i],
-      ["gitlab", /gitlab/i],
-      ["jenkins", /jenkins/i],
-      ["atlassian", /(atlassian|confluence|jira|bitbucket)/i],
-      ["moveit", /(moveit|goanywhere|cleo)/i],
-      ["postgresql", /(postgresql|postgres|mysql|mariadb|mongodb|redis)/i],
-      ["nodejs", /(node\.js|nodejs|python|\.net)/i]
-    ];
-    swPatterns.forEach(([name, re]) => { if (re.test(summary)) swGuess.push(name); });
-
-    return {
-      cve,
-      summary,
-      cvss,
-      epss,
-      software: uniq(swGuess),
-      ips: uniq([...(Array.isArray(proxyRes?.ips) ? proxyRes.ips : []), ...(Array.isArray(baked?.ips) ? baked.ips : [])]),
-      domains: uniq([...(Array.isArray(proxyRes?.domains) ? proxyRes.domains : []), ...(Array.isArray(baked?.domains) ? baked.domains : [])]),
-      hashes: uniq([...(Array.isArray(proxyRes?.hashes) ? proxyRes.hashes : []), ...(Array.isArray(baked?.hashes) ? baked.hashes : [])]),
-      keywords: uniq([...nucleiKeywords, ...summaryKeywords]),
-      pocs: livePocs.length > 0 ? livePocs : (Array.isArray(baked?.pocs) ? baked.pocs : []),
-      sources: uniq(sources),
-      degraded: uniq(degraded)
-    };
+    return out;
   };
 
-  const generateForInput = async (rawInput) => {
-    const extracted = extractCves(rawInput);
-    const card = $("kb-intel-card");
-    if (extracted.length === 0) {
-      card.classList.remove("is-hidden");
-      card.innerHTML = `<div class="metric-dim mono">No CVE IDs detected. Enter one or more CVEs like <code>CVE-2024-1709</code> or paste an advisory containing CVE IDs.</div>`;
+  const generateForCveInput = async (rawInput) => {
+    const cves = extractCves(rawInput).slice(0, MAX_BULK_CVES);
+    if (!cves.length) {
+      $("kb-filename").textContent = "No valid CVE ID found (expected CVE-YYYY-NNNN)";
       return;
     }
-
-    const cves = extracted.slice(0, MAX_BULK_CVES);
-    const truncated = extracted.length > MAX_BULK_CVES;
     const reqId = ++activeRequestId;
     state.cves = cves;
-    state.extraIocs = { ips: [], domains: [], hashes: [], keywords: [] };
     $("kb-cve-input").value = cves.join(", ");
-
-    const btn = $("kb-go-btn");
-    btn.textContent = cves.length > 1 ? `⏳ Pulling ${cves.length} CVEs...` : "⏳ Pulling IOCs...";
-    card.classList.remove("is-hidden");
-    card.innerHTML = `<div class="metric-dim mono">Pulling live IOCs, Nuclei exploit paths, PoC-in-GitHub, GHSA &amp; FIRST EPSS for ${cves.length > 1 ? `${cves.length} CVEs` : escHtml(cves[0])}${truncated ? ` (capped to first ${MAX_BULK_CVES})` : ""}...</div>`;
+    $("kb-go-btn").textContent = "⏳ Fetching...";
+    $("kb-intel-card").classList.remove("is-hidden");
+    $("kb-intel-card").innerHTML = `<div class="metric-dim mono">⏳ Resolving affected software, fixed versions, EPSS &amp; live IOCs for ${escHtml(cves.join(", "))}...</div>`;
 
     try {
       const iocDb = await loadIocDb();
-      const results = [];
-      // Batch 3 CVEs concurrently so bulk advisory pulls stay fast and polite
-      for (let i = 0; i < cves.length; i += 3) {
-        const chunk = cves.slice(i, i + 3);
-        const batch = await Promise.all(chunk.map((c) => fetchSingleCveIntel(c, iocDb)));
-        if (reqId !== activeRequestId) return;
-        results.push(...batch);
-      }
+      const results = await Promise.all(cves.map((c) => fetchSingleCveIntel(c, iocDb)));
+      if (reqId !== activeRequestId) return;
 
-      const maxCvss = Math.max(0, ...results.map((r) => r.cvss || 0));
-      const validEpss = results.map((r) => r.epss).filter((v) => v !== null && !Number.isNaN(v));
-      const maxEpss = validEpss.length > 0 ? Math.max(...validEpss) : null;
-      const epssPct = maxEpss !== null ? `${(maxEpss * 100).toFixed(2)}%` : "";
-
-      const mergedSources = uniq(results.flatMap((r) => r.sources));
-      if (mergedSources.length === 0) mergedSources.push("Baseline CVE Hunt");
-
-      const mergedPocs = [];
-      const seenPocUrl = new Set();
-      results.flatMap((r) => r.pocs).forEach((p) => {
-        if (p && p.url && !seenPocUrl.has(p.url)) {
-          seenPocUrl.add(p.url);
-          mergedPocs.push(p);
-        }
-      });
-
-      const mergedDegraded = uniq(results.flatMap((r) => r.degraded));
-      if (truncated) mergedDegraded.push(`Capped to first ${MAX_BULK_CVES} of ${extracted.length} CVEs`);
-
-      const summary = cves.length === 1
-        ? results[0].summary
-        : `Merged ${cves.length} CVEs into a single Defender/Sentinel exposure + post-exploitation IOC hunt (${results.filter((r) => r.ips.length || r.domains.length || r.hashes.length).length} with direct IOCs).`;
-
-      state.intel = {
-        summary,
-        cvss: maxCvss,
-        epss: maxEpss,
-        epssPct,
-        software: uniq(results.flatMap((r) => r.software)),
+      const merged = {
+        cves,
         ips: uniq(results.flatMap((r) => r.ips)),
         domains: uniq(results.flatMap((r) => r.domains)),
         hashes: uniq(results.flatMap((r) => r.hashes)),
-        keywords: uniq(results.flatMap((r) => r.keywords)),
-        pocs: mergedPocs.sort((a, b) => (b.stars || 0) - (a.stars || 0)).slice(0, 10),
-        sources: mergedSources,
-        degraded: mergedDegraded
+        nucleiPaths: uniq(results.flatMap((r) => r.nucleiPaths)),
+        software: uniq(results.flatMap((r) => r.software)).slice(0, 14),
+        binaries: uniq(results.flatMap((r) => r.binaries)).slice(0, 14),
+        fixedSummary: uniq(results.flatMap((r) => r.fixedSummary)).slice(0, 8),
+        sources: uniq(results.flatMap((r) => r.sources)),
+        epssMax: results.reduce((mx, r) => (r.epss != null && (mx == null || r.epss > mx) ? r.epss : mx), null)
       };
-
-      renderOutput();
-    } catch (_) {
-      if (reqId !== activeRequestId) return;
-      state.intel = {
-        summary: "",
-        cvss: 0,
-        epss: null,
-        epssPct: "",
-        software: [],
-        ips: [],
-        domains: [],
-        hashes: [],
-        keywords: [...cves],
-        pocs: [],
-        sources: ["Baseline CVE Hunt"],
-        degraded: ["External APIs unavailable"]
-      };
+      state.intel = merged;
+      renderIntelCard();
       renderOutput();
     } finally {
-      if (reqId === activeRequestId) {
-        btn.textContent = "⚡ Generate KQL";
-      }
+      if (reqId === activeRequestId) $("kb-go-btn").textContent = "⚡ Build KQL";
     }
   };
 
-  // Event bindings
-  $("kb-go-btn").addEventListener("click", () => generateForInput($("kb-cve-input").value));
-  $("kb-cve-input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      generateForInput($("kb-cve-input").value);
+  // ============================================================================
+  // Target Switching & Controls Wiring
+  // ============================================================================
+  const applyTechPreset = (presetKey) => {
+    state.techPreset = presetKey;
+    const p = TECH_PRESETS[presetKey];
+    if (p) {
+      $("kb-tech-preset").value = presetKey;
+      $("kb-tech-names").value = p.software.join(", ");
+      $("kb-tech-bins").value = p.binaries.join(", ");
+      state.techSoftware = [...p.software];
+      state.techBinaries = [...p.binaries];
+      state.techAlerts = [...p.alerts];
+      state.techLabel = p.label;
+    }
+  };
+
+  const setTarget = (target) => {
+    state.target = target;
+    document.querySelectorAll("[data-target]").forEach((b) => b.classList.toggle("active", b.dataset.target === target));
+    $("kb-panel-cve").classList.toggle("is-hidden", target !== "cve");
+    $("kb-panel-tech").classList.toggle("is-hidden", target !== "tech");
+    $("kb-panel-ioc").classList.toggle("is-hidden", target !== "ioc");
+    $("kb-enhancements").classList.toggle("is-hidden", target === "ioc");
+    $("kb-extra-drawer").classList.toggle("is-hidden", target === "ioc");
+    renderIntelCard();
+    renderOutput();
+  };
+
+  document.querySelectorAll("[data-target]").forEach((b) => {
+    b.addEventListener("click", () => setTarget(b.dataset.target));
+  });
+
+  $("kb-go-btn").addEventListener("click", () => generateForCveInput($("kb-cve-input").value));
+  $("kb-cve-input").addEventListener("keydown", (e) => { if (e.key === "Enter") generateForCveInput($("kb-cve-input").value); });
+  document.querySelectorAll("[data-quick-cve]").forEach((b) => {
+    b.addEventListener("click", () => { setTarget("cve"); generateForCveInput(b.dataset.quickCve); });
+  });
+
+  $("kb-bulk-run").addEventListener("click", () => {
+    const found = extractCves($("kb-bulk-raw").value);
+    if (!found.length) { $("kb-bulk-status").textContent = "No CVE IDs detected in pasted text."; return; }
+    $("kb-bulk-status").textContent = `Extracted ${Math.min(found.length, MAX_BULK_CVES)} unique CVE(s).`;
+    $("kb-bulk-drawer").open = false;
+    setTarget("cve");
+    generateForCveInput(found.slice(0, MAX_BULK_CVES).join(", "));
+  });
+  $("kb-bulk-clear").addEventListener("click", () => { $("kb-bulk-raw").value = ""; $("kb-bulk-status").textContent = ""; });
+
+  $("kb-tech-preset").addEventListener("change", (e) => {
+    const key = e.target.value;
+    if (key !== "custom") {
+      applyTechPreset(key);
+      renderOutput();
+    } else {
+      state.techPreset = "custom";
+      state.techLabel = "Custom-Software";
     }
   });
-
-  // Bulk advisory paste drawer
-  const bulkRun = $("kb-bulk-run");
-  const bulkClear = $("kb-bulk-clear");
-  const bulkRaw = $("kb-bulk-raw");
-  const bulkStatus = $("kb-bulk-status");
-  if (bulkRun && bulkRaw) {
-    bulkRun.addEventListener("click", () => {
-      const found = extractCves(bulkRaw.value);
-      if (bulkStatus) {
-        bulkStatus.textContent = found.length > 0
-          ? `Extracted ${found.length} unique CVE(s)${found.length > MAX_BULK_CVES ? ` (using first ${MAX_BULK_CVES})` : ""}`
-          : "No CVE IDs found in pasted text";
-      }
-      if (found.length > 0) generateForInput(found.join(", "));
-    });
-  }
-  if (bulkClear && bulkRaw) {
-    bulkClear.addEventListener("click", () => {
-      bulkRaw.value = "";
-      if (bulkStatus) bulkStatus.textContent = "";
-    });
-  }
-
-  document.querySelectorAll("[data-quick-cve]").forEach((btn) => {
-    btn.addEventListener("click", () => generateForInput(btn.dataset.quickCve));
+  $("kb-tech-build").addEventListener("click", () => {
+    const names = $("kb-tech-names").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const bins = $("kb-tech-bins").value.split(",").map((s) => s.trim()).filter(Boolean);
+    state.techSoftware = names;
+    state.techBinaries = bins;
+    if (state.techPreset === "custom") {
+      state.techLabel = (names[0] || bins[0] || "Custom").replace(/[^a-zA-Z0-9_-]/g, "-");
+      state.techAlerts = names.slice(0, 6);
+    }
+    renderOutput();
   });
 
-  document.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.mode = btn.dataset.mode || "both";
+  $("kb-ioc-only-build").addEventListener("click", () => {
+    const parsed = extractIocsFromText($("kb-ioc-only-raw").value);
+    state.extraIocs = { ips: parsed.ips, domains: parsed.domains, hashes: parsed.hashes, keywords: parsed.urls };
+    const total = parsed.ips.length + parsed.domains.length + parsed.hashes.length + parsed.urls.length;
+    $("kb-ioc-only-status").textContent = `Extracted ${parsed.ips.length} IP(s), ${parsed.domains.length} domain(s), ${parsed.hashes.length} hash(es), ${parsed.urls.length} URL(s) locally.`;
+    if (total === 0) $("kb-ioc-only-status").textContent = "No public IPs, domains, URLs, or hashes detected.";
+    renderOutput();
+  });
+
+  // Output detail, platform, tenancy, lookback & enhancement toggles
+  document.querySelectorAll("[data-detail]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-detail]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.detail = b.dataset.detail;
+      renderOutput();
+    });
+  });
+  document.querySelectorAll("[data-platform]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-platform]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.platform = b.dataset.platform;
+      renderOutput();
+    });
+  });
+  document.querySelectorAll("[data-tenant]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-tenant]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.tenant = b.dataset.tenant;
+      renderOutput();
+    });
+  });
+  document.querySelectorAll("[data-lookback]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-lookback]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.lookback = b.dataset.lookback;
       renderOutput();
     });
   });
 
-  document.querySelectorAll("[data-platform]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-platform]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.platform = btn.dataset.platform;
-      renderOutput();
-    });
-  });
+  $("kb-opt-versions").addEventListener("change", (e) => { state.includeVersions = e.target.checked; renderOutput(); });
+  $("kb-opt-topcves").addEventListener("change", (e) => { state.includeTopCves = e.target.checked; renderOutput(); });
+  $("kb-opt-iocs").addEventListener("change", (e) => { state.includeIocs = e.target.checked; renderOutput(); });
+  $("kb-opt-net").addEventListener("change", (e) => { state.includeNetwork = e.target.checked; renderOutput(); });
 
-  document.querySelectorAll("[data-lookback]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-lookback]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.lookback = btn.dataset.lookback;
-      renderOutput();
-    });
+  $("kb-extra-add").addEventListener("click", () => {
+    const parsed = extractIocsFromText($("kb-extra-raw").value);
+    state.extraIocs.ips = uniq([...state.extraIocs.ips, ...parsed.ips]);
+    state.extraIocs.domains = uniq([...state.extraIocs.domains, ...parsed.domains]);
+    state.extraIocs.hashes = uniq([...state.extraIocs.hashes, ...parsed.hashes]);
+    state.extraIocs.keywords = uniq([...state.extraIocs.keywords, ...parsed.urls]);
+    $("kb-extra-status").textContent = `Merged ${parsed.ips.length} IP(s), ${parsed.domains.length} domain(s), ${parsed.hashes.length} hash(es).`;
+    renderIntelCard();
+    renderOutput();
+  });
+  $("kb-extra-clear").addEventListener("click", () => {
+    state.extraIocs = { ips: [], domains: [], hashes: [], keywords: [] };
+    $("kb-extra-raw").value = "";
+    $("kb-extra-status").textContent = "Cleared extra IOCs.";
+    renderIntelCard();
+    renderOutput();
   });
 
   $("kb-copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(lastKql);
-      const orig = $("kb-copy").textContent;
-      $("kb-copy").textContent = "✓ Copied!";
-      setTimeout(() => { $("kb-copy").textContent = orig; }, 1600);
+      const b = $("kb-copy");
+      const orig = b.textContent;
+      b.textContent = "✓ Copied KQL!";
+      setTimeout(() => { b.textContent = orig; }, 1600);
+    } catch (_) {}
+  });
+  $("kb-download").addEventListener("click", () => {
+    const blob = new Blob([lastKql], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = lastFilename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("kb-share").addEventListener("click", async () => {
+    syncShareUrl();
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      const b = $("kb-share");
+      const orig = b.textContent;
+      b.textContent = "✓ Share Link Copied!";
+      setTimeout(() => { b.textContent = orig; }, 1600);
     } catch (_) {}
   });
 
-  $("kb-download").addEventListener("click", () => {
-    const blob = new Blob([lastKql], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = lastFilename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  });
+  // ============================================================================
+  // Initial Load from URL Params (100% Backwards Compatible)
+  // ============================================================================
+  applyTechPreset("web-hosting-all");
 
-  const shareBtn = $("kb-share");
-  if (shareBtn) {
-    shareBtn.addEventListener("click", async () => {
-      syncShareUrl();
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        const orig = shareBtn.textContent;
-        shareBtn.textContent = "✓ Share Link Copied!";
-        setTimeout(() => { shareBtn.textContent = orig; }, 1800);
-      } catch (_) {}
-    });
-  }
-
-  $("kb-extra-add").addEventListener("click", () => {
-    const raw = $("kb-extra-raw").value;
-    if (!raw.trim()) return;
-    const f = extractIocsFromText(raw);
-    state.extraIocs.ips = uniq([...state.extraIocs.ips, ...f.ips]);
-    state.extraIocs.domains = uniq([...state.extraIocs.domains, ...f.domains]);
-    state.extraIocs.hashes = uniq([...state.extraIocs.hashes, ...f.hashes]);
-    const count = f.ips.length + f.domains.length + f.hashes.length;
-    $("kb-extra-status").textContent = count > 0 ? `+ Merged ${f.ips.length} IPs, ${f.domains.length} domains, ${f.hashes.length} hashes` : "No IPs, domains, or hashes detected";
-    $("kb-extra-raw").value = "";
-    renderOutput();
-  });
-
-  $("kb-extra-clear").addEventListener("click", () => {
-    state.extraIocs = { ips: [], domains: [], hashes: [], keywords: [] };
-    $("kb-extra-status").textContent = "Cleared extra IOCs";
-    renderOutput();
-  });
-
-  // Restore shareable URL parameters (?cve= / ?cves= / ?mode= / ?platform= / ?lookback=)
   const params = new URLSearchParams(window.location.search);
-  const paramMode = (params.get("mode") || "").toLowerCase();
-  if (["both", "ioc", "device"].includes(paramMode)) {
-    state.mode = paramMode;
-    document.querySelectorAll("[data-mode]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === paramMode);
-    });
+  const pPlat = (params.get("platform") || "").toLowerCase();
+  if (pPlat === "sentinel" || pPlat === "xdr") {
+    state.platform = pPlat;
+    document.querySelectorAll("[data-platform]").forEach((b) => b.classList.toggle("active", b.dataset.platform === pPlat));
   }
-  const paramPlatform = (params.get("platform") || "").toLowerCase();
-  if (paramPlatform === "sentinel" || paramPlatform === "xdr") {
-    state.platform = paramPlatform;
-    document.querySelectorAll("[data-platform]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.platform === paramPlatform);
-    });
+  const pTenant = (params.get("tenant") || "").toLowerCase();
+  if (pTenant === "multi" || pTenant === "single") {
+    state.tenant = pTenant;
+    document.querySelectorAll("[data-tenant]").forEach((b) => b.classList.toggle("active", b.dataset.tenant === pTenant));
   }
-  const paramLookback = (params.get("lookback") || "").toLowerCase();
-  if (["7d", "30d", "90d"].includes(paramLookback)) {
-    state.lookback = paramLookback;
-    document.querySelectorAll("[data-lookback]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.lookback === paramLookback);
-    });
+  const pDetail = (params.get("detail") || "").toLowerCase();
+  if (["quick", "summary", "full"].includes(pDetail)) {
+    state.detail = pDetail;
+    document.querySelectorAll("[data-detail]").forEach((b) => b.classList.toggle("active", b.dataset.detail === pDetail));
+  }
+  const pLook = (params.get("lookback") || "").toLowerCase();
+  if (["7d", "30d", "90d"].includes(pLook)) {
+    state.lookback = pLook;
+    document.querySelectorAll("[data-lookback]").forEach((b) => b.classList.toggle("active", b.dataset.lookback === pLook));
+  }
+
+  const pMode = (params.get("mode") || "").toLowerCase();
+  if (pMode === "device") {
+    state.includeIocs = false;
+    $("kb-opt-iocs").checked = false;
+  }
+
+  const pTech = (params.get("tech") || "").toLowerCase();
+  if (pTech) {
+    if (TECH_PRESETS[pTech]) applyTechPreset(pTech);
+    setTarget("tech");
+    return;
+  }
+  if (pMode === "ioc" && !params.get("cve") && !params.get("cves")) {
+    setTarget("ioc");
+    return;
   }
 
   const firstHotChip = document.querySelector("[data-quick-cve]");
   const defaultCve = firstHotChip ? firstHotChip.dataset.quickCve : "CVE-2024-1709";
-  const initialInput = params.get("cves") || params.get("cve") || defaultCve;
-  generateForInput(initialInput);
+  const initialCve = params.get("cves") || params.get("cve") || defaultCve;
+  setTarget("cve");
+  generateForCveInput(initialCve);
 })();

@@ -4,15 +4,150 @@
   if (!shell) return;
 
   const PROXY_BASE = (shell.dataset.iocProxy || "").trim().replace(/\/+$/, "");
+  const CACHE_KEY = "secnotes-intel-cache-v2";
+  const CACHE_MAX_ENTRIES = 20;
+
   const esc = (s) =>
-    String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeHref = (u) => {
+    const s = String(u || "").trim();
+    return /^(https?:\/\/|\/)/i.test(s) ? s : "#";
+  };
   const escKql = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
   let lastResult = null;
   let kqlPlatform = "xdr";
+  let kqlTenant = "single";
   let lastKql = "";
 
-  const fetchJsonTimeout = async (url, ms = 9000) => {
+  // ============================================================================
+  // Compact Pure-JS MD5 (RFC 1321) + Web Crypto SHA-1 / SHA-256 (100% Local)
+  // ============================================================================
+  const md5Bytes = (bytes) => {
+    const len = bytes.length;
+    const words = [];
+    for (let i = 0; i < len; i++) {
+      words[i >> 2] = (words[i >> 2] || 0) | (bytes[i] << ((i % 4) * 8));
+    }
+    words[len >> 2] = (words[len >> 2] || 0) | (0x80 << ((len % 4) * 8));
+    const totalWords = (((len + 8) >>> 6) + 1) * 16;
+    while (words.length < totalWords) words.push(0);
+    const bitLen = len * 8;
+    words[totalWords - 2] = bitLen >>> 0;
+    words[totalWords - 1] = Math.floor(bitLen / 0x100000000) >>> 0;
+
+    const add = (x, y) => (x + y) >>> 0;
+    const rol = (v, s) => ((v << s) | (v >>> (32 - s))) >>> 0;
+    const S = [
+      7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+      5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+      4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+      6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+    ];
+    const K = new Uint32Array(64);
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    for (let off = 0; off < words.length; off += 16) {
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        const tmp = D;
+        D = C;
+        C = B;
+        B = add(B, rol(add(add(A, F >>> 0), add(K[i], words[off + g] || 0)), S[i]));
+        A = tmp;
+      }
+      a0 = add(a0, A); b0 = add(b0, B); c0 = add(c0, C); d0 = add(d0, D);
+    }
+    const toHexLE = (n) => {
+      let s = "";
+      for (let i = 0; i < 4; i++) s += ((n >>> (i * 8)) & 0xff).toString(16).padStart(2, "0");
+      return s;
+    };
+    return toHexLE(a0) + toHexLE(b0) + toHexLE(c0) + toHexLE(d0);
+  };
+
+  const toHex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+
+  const formatBytes = (n) => {
+    if (typeof n !== "number" || Number.isNaN(n)) return "";
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(2)} MB`;
+  };
+
+  const formatAge = (iso) => {
+    if (!iso) return "";
+    const ms = Date.now() - Date.parse(iso);
+    if (Number.isNaN(ms) || ms < 0) return "just now";
+    const mins = Math.floor(ms / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ${mins % 60}m ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
+
+  // ============================================================================
+  // Non-Secret Local Metadata Cache (clears on browser reset)
+  // ============================================================================
+  const readLocalCache = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  };
+
+  const writeLocalCache = (key, data) => {
+    try {
+      const store = readLocalCache();
+      store[key] = { savedAt: new Date().toISOString(), data };
+      const entries = Object.entries(store).sort((a, b) => Date.parse(b[1].savedAt || 0) - Date.parse(a[1].savedAt || 0));
+      const trimmed = Object.fromEntries(entries.slice(0, CACHE_MAX_ENTRIES));
+      localStorage.setItem(CACHE_KEY, JSON.stringify(trimmed));
+      renderRecentChips();
+    } catch (_) {}
+  };
+
+  const renderRecentChips = () => {
+    const wrap = $("id-recent-wrap");
+    if (!wrap) return;
+    const store = readLocalCache();
+    const entries = Object.entries(store)
+      .sort((a, b) => Date.parse(b[1].savedAt || 0) - Date.parse(a[1].savedAt || 0))
+      .slice(0, 6);
+    if (!entries.length) {
+      wrap.classList.add("is-hidden");
+      return;
+    }
+    wrap.classList.remove("is-hidden");
+    wrap.innerHTML = `<span class="metric-dim mono">Recent:</span>` +
+      entries.map(([k, v]) => {
+        const label = k.length > 26 ? `${k.slice(0, 14)}…${k.slice(-8)}` : k;
+        return `<button type="button" class="mini-tab" data-recent-q="${esc(k)}" title="Cached ${esc(formatAge(v.savedAt))}">${esc(label)}</button>`;
+      }).join("") +
+      `<button type="button" id="id-clear-cache" class="mini-tab" title="Clear local lookup cache">✕ Clear</button>`;
+
+    wrap.querySelectorAll("[data-recent-q]").forEach((btn) => {
+      btn.addEventListener("click", () => runLookup(btn.dataset.recentQ, false));
+    });
+    const clr = $("id-clear-cache");
+    if (clr) {
+      clr.addEventListener("click", () => {
+        try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
+        renderRecentChips();
+      });
+    }
+  };
+
+  const fetchJsonTimeout = async (url, ms = 11000) => {
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), ms) : null;
     try {
@@ -26,18 +161,46 @@
     }
   };
 
-  // Fail-safe browser fallback if Cloudflare Worker is ever unreachable (uses public DoH + RDAP)
+  // Fail-safe browser fallback if Cloudflare Worker is ever unreachable
   const fallbackClientLookup = async (raw) => {
-    const cleaned = String(raw || "")
-      .trim()
-      .replace(/^hxxps?:\/\//i, "")
-      .replace(/^https?:\/\//i, "")
+    const trimmed = String(raw || "").trim()
+      .replace(/^hxxps:\/\//i, "https://")
+      .replace(/^hxxp:\/\//i, "http://")
       .replace(/\[\.\]/g, ".")
-      .replace(/\(\.\)/g, ".")
-      .split("/")[0]
-      .replace(/:\d+$/, "")
-      .replace(/\.$/, "")
-      .toLowerCase();
+      .replace(/\(\.\)/g, ".");
+
+    const hexOnly = trimmed.replace(/\s+/g, "").toLowerCase();
+    if (/^[a-f0-9]{64}$|^[a-f0-9]{40}$|^[a-f0-9]{32}$/.test(hexOnly)) {
+      const algo = hexOnly.length === 64 ? "SHA-256" : hexOnly.length === 40 ? "SHA-1" : "MD5";
+      const enc = encodeURIComponent(hexOnly);
+      return {
+        query: hexOnly,
+        type: "hash",
+        hashAlgo: algo,
+        cachedAt: new Date().toISOString(),
+        cacheHit: false,
+        tags: [
+          { label: `🔑 ${algo} Hash`, tone: "cyan", detail: "Local fallback mode" },
+          { label: "⚠ Worker Unreachable — Use External Links", tone: "warn", detail: "Cloudflare Worker offline; external sandbox/AV links & KQL sweep remain available." }
+        ],
+        sources: [],
+        degraded: ["Live Worker Proxy"],
+        sourceStatus: {
+          virustotal: { name: "VirusTotal", status: "degraded", note: "Worker offline — open directly on VirusTotal.", fallbackUrl: `https://www.virustotal.com/gui/file/${enc}` },
+          malwarebazaar: { name: "MalwareBazaar", status: "degraded", note: "Worker offline — open directly on MalwareBazaar.", fallbackUrl: `https://bazaar.abuse.ch/browse.php?search=${enc}` }
+        },
+        externalLinks: [
+          { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/file/${enc}`, kind: "Multi-AV" },
+          { id: "malwarebazaar", name: "MalwareBazaar", url: `https://bazaar.abuse.ch/browse.php?search=${enc}`, kind: "Samples" },
+          { id: "metadefender", name: "MetaDefender", url: `https://metadefender.opswat.com/results/hash/${enc}`, kind: "Multi-AV" },
+          { id: "joesandbox", name: "Joe Sandbox", url: `https://www.joesandbox.com/search?q=${enc}`, kind: "Sandbox" },
+          { id: "hybridanalysis", name: "Hybrid Analysis", url: `https://www.hybrid-analysis.com/search?query=${enc}`, kind: "Sandbox" },
+          { id: "anyrun", name: "ANY.RUN", url: `https://app.any.run/submissions/#filehash:${enc}`, kind: "Sandbox" }
+        ]
+      };
+    }
+
+    const cleaned = trimmed.replace(/^https?:\/\//i, "").split("/")[0].replace(/:\d+$/, "").replace(/\.$/, "").toLowerCase();
     const isIp = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(cleaned);
     const doh = async (name, type) => {
       const r = await fetchJsonTimeout(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`, 4500);
@@ -62,61 +225,129 @@
         detail: `Created ${created.slice(0, 10)}`
       });
     }
-    if (rdapData?.country) {
-      tags.push({ label: `🌍 ${rdapData.country}`, tone: "cyan", detail: "RDAP country" });
-    }
+    if (rdapData?.country) tags.push({ label: `🌍 ${rdapData.country}`, tone: "cyan", detail: "RDAP country" });
+    const enc = encodeURIComponent(cleaned);
     return {
       query: cleaned,
       type: isIp ? "ip" : "domain",
+      hostname: cleaned,
+      cachedAt: new Date().toISOString(),
+      cacheHit: false,
       tags,
       sources: ["Cloudflare DoH", rdapData ? "RDAP" : ""].filter(Boolean),
       degraded: ["Live Worker Proxy"],
+      sourceStatus: {},
+      externalLinks: isIp
+        ? [
+            { id: "ipinfo", name: "IPinfo", url: `https://ipinfo.io/${enc}`, kind: "Geo / ASN" },
+            { id: "abuseipdb", name: "AbuseIPDB", url: `https://www.abuseipdb.com/check/${enc}`, kind: "Reputation" },
+            { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/ip-address/${enc}`, kind: "Multi-Engine" },
+            { id: "greynoise", name: "GreyNoise", url: `https://viz.greynoise.io/ip/${enc}`, kind: "Scanner" },
+            { id: "shodan", name: "Shodan", url: `https://www.shodan.io/host/${enc}`, kind: "Ports" }
+          ]
+        : [
+            { id: "virustotal", name: "VirusTotal", url: `https://www.virustotal.com/gui/domain/${enc}`, kind: "Multi-Engine" },
+            { id: "urlscan", name: "URLScan.io", url: `https://urlscan.io/search/#domain:${enc}`, kind: "Screenshots" },
+            { id: "otx", name: "AlienVault OTX", url: `https://otx.alienvault.com/indicator/domain/${enc}`, kind: "Threat Intel" }
+          ],
       dns: { a: aRecs, aaaa: [], mx: mxRecs, ptr: [] },
       rdap: rdapData ? { name: rdapData.name || "", country: rdapData.country || "", created, ageDays, handle: rdapData.handle || "" } : null
     };
   };
 
-  const buildSweepKql = (data, platform) => {
+  // ============================================================================
+  // Defender XDR / Sentinel Sweep KQL (Single or Multi-Tenant)
+  // ============================================================================
+  const buildSweepKql = (data, platform, tenantMode) => {
     if (!data || !data.query) return "";
     const ts = platform === "sentinel" ? "TimeGenerated" : "Timestamp";
+    const tenantCol = tenantMode === "multi"
+      ? (platform === "sentinel" ? "TenantId, " : "TenantName = column_ifexists(\"TenantName\", column_ifexists(\"TenantId\", \"\")), ")
+      : "";
     const q = escKql(data.query);
-    if (data.type === "ip") {
+    const platLabel = `${platform === "sentinel" ? "Microsoft Sentinel" : "Defender XDR"}${tenantMode === "multi" ? " (Multi-Tenant)" : ""}`;
+
+    if (data.type === "hash") {
+      const col = data.hashAlgo === "MD5" ? "MD5" : data.hashAlgo === "SHA-1" ? "SHA1" : "SHA256";
+      const initCol = `InitiatingProcess${col}`;
       return [
-        `// ${platform === "sentinel" ? "Microsoft Sentinel" : "Defender XDR"} IP Sweep for ${data.query}`,
+        `// ${platLabel} File Hash Sweep (${data.hashAlgo}) for ${data.query}`,
         `let Lookback = 30d;`,
-        `let TargetIP = "${q}";`,
+        `let TargetHash = "${q}";`,
         `union`,
-        `(\n    DeviceNetworkEvents\n    | where ${ts} > ago(Lookback)\n    | where RemoteIP == TargetIP\n    | project EventTime = ${ts}, Source = "DeviceNetworkEvents", Entity = DeviceName, Detail = strcat(InitiatingProcessFileName, " -> ", RemoteIP, ":", RemotePort, " ", RemoteUrl)\n),`,
-        `(\n    EmailEvents\n    | where ${ts} > ago(Lookback)\n    | where SenderIPv4 == TargetIP\n    | project EventTime = ${ts}, Source = "EmailEvents", Entity = RecipientEmailAddress, Detail = strcat("From: ", SenderFromAddress, " | Subj: ", Subject)\n),`,
-        `(\n    AADSignInEventsBeta\n    | where ${ts} > ago(Lookback)\n    | where IPAddress == TargetIP\n    | project EventTime = ${ts}, Source = "EntraSignIn", Entity = AccountUpn, Detail = strcat("App: ", Application, " | ErrorCode: ", ErrorCode)\n)`,
+        `(\n    DeviceProcessEvents\n    | where ${ts} > ago(Lookback)\n    | where ${col} =~ TargetHash or ${initCol} =~ TargetHash\n    | project EventTime = ${ts}, ${tenantCol}Source = "DeviceProcessEvents", Entity = DeviceName, Detail = strcat(FileName, " | Parent: ", InitiatingProcessFileName, " | Cmd: ", substring(ProcessCommandLine, 0, 180))\n),`,
+        `(\n    DeviceFileEvents\n    | where ${ts} > ago(Lookback)\n    | where ${col} =~ TargetHash\n    | project EventTime = ${ts}, ${tenantCol}Source = "DeviceFileEvents", Entity = DeviceName, Detail = strcat(ActionType, " | ", FolderPath, "\\\\", FileName)\n),`,
+        `(\n    DeviceImageLoadEvents\n    | where ${ts} > ago(Lookback)\n    | where ${col} =~ TargetHash\n    | project EventTime = ${ts}, ${tenantCol}Source = "DeviceImageLoadEvents", Entity = DeviceName, Detail = strcat("Loaded: ", FileName, " into ", InitiatingProcessFileName)\n),`,
+        `(\n    EmailAttachmentInfo\n    | where ${ts} > ago(Lookback)\n    | where SHA256 =~ TargetHash\n    | project EventTime = ${ts}, ${tenantCol}Source = "EmailAttachmentInfo", Entity = RecipientEmailAddress, Detail = strcat("Attachment: ", FileName, " | From: ", SenderFromAddress)\n)`,
         `| order by EventTime desc`
       ].join("\n");
     }
+
+    if (data.type === "ip") {
+      return [
+        `// ${platLabel} IP Sweep for ${data.query}`,
+        `let Lookback = 30d;`,
+        `let TargetIP = "${q}";`,
+        `union`,
+        `(\n    DeviceNetworkEvents\n    | where ${ts} > ago(Lookback)\n    | where RemoteIP == TargetIP\n    | project EventTime = ${ts}, ${tenantCol}Source = "DeviceNetworkEvents", Entity = DeviceName, Detail = strcat(InitiatingProcessFileName, " -> ", RemoteIP, ":", RemotePort, " ", RemoteUrl)\n),`,
+        `(\n    EmailEvents\n    | where ${ts} > ago(Lookback)\n    | where SenderIPv4 == TargetIP\n    | project EventTime = ${ts}, ${tenantCol}Source = "EmailEvents", Entity = RecipientEmailAddress, Detail = strcat("From: ", SenderFromAddress, " | Subj: ", Subject)\n),`,
+        `(\n    AADSignInEventsBeta\n    | where ${ts} > ago(Lookback)\n    | where IPAddress == TargetIP\n    | project EventTime = ${ts}, ${tenantCol}Source = "EntraSignIn", Entity = AccountUpn, Detail = strcat("App: ", Application, " | ErrorCode: ", ErrorCode)\n)`,
+        `| order by EventTime desc`
+      ].join("\n");
+    }
+
+    const dom = escKql(data.hostname || data.query);
     const extraIps = (data.dns && Array.isArray(data.dns.a) ? data.dns.a : []).slice(0, 6);
     return [
-      `// ${platform === "sentinel" ? "Microsoft Sentinel" : "Defender XDR"} Domain Sweep for ${data.query}`,
+      `// ${platLabel} ${data.type === "url" ? "URL / Domain" : "Domain"} Sweep for ${data.query}`,
       `let Lookback = 30d;`,
-      `let TargetDomain = "${q}";`,
+      `let TargetDomain = "${dom}";`,
+      data.type === "url" ? `let TargetUrl = "${q}";` : "",
       extraIps.length ? `let ResolvedIPs = dynamic([${extraIps.map((i) => `"${escKql(i)}"`).join(", ")}]);` : "",
       `union`,
-      `(\n    DeviceNetworkEvents\n    | where ${ts} > ago(Lookback)\n    | where RemoteUrl has TargetDomain${extraIps.length ? " or RemoteIP in (ResolvedIPs)" : ""}\n    | project EventTime = ${ts}, Source = "DeviceNetworkEvents", Entity = DeviceName, Detail = strcat(InitiatingProcessFileName, " -> ", RemoteUrl, " (", RemoteIP, ")")\n),`,
-      `(\n    UrlClickEvents\n    | where ${ts} > ago(Lookback)\n    | where Url has TargetDomain\n    | project EventTime = ${ts}, Source = "UrlClickEvents", Entity = AccountUpn, Detail = strcat(ActionType, " -> ", Url)\n),`,
-      `(\n    EmailEvents\n    | where ${ts} > ago(Lookback)\n    | where SenderFromDomain =~ TargetDomain or SenderMailFromDomain =~ TargetDomain\n    | project EventTime = ${ts}, Source = "EmailEvents", Entity = RecipientEmailAddress, Detail = strcat("From: ", SenderFromAddress, " | Subj: ", Subject)\n)`,
+      `(\n    DeviceNetworkEvents\n    | where ${ts} > ago(Lookback)\n    | where RemoteUrl has TargetDomain${data.type === "url" ? " or RemoteUrl has TargetUrl" : ""}${extraIps.length ? " or RemoteIP in (ResolvedIPs)" : ""}\n    | project EventTime = ${ts}, ${tenantCol}Source = "DeviceNetworkEvents", Entity = DeviceName, Detail = strcat(InitiatingProcessFileName, " -> ", RemoteUrl, " (", RemoteIP, ")")\n),`,
+      `(\n    UrlClickEvents\n    | where ${ts} > ago(Lookback)\n    | where Url has TargetDomain${data.type === "url" ? " or Url has TargetUrl" : ""}\n    | project EventTime = ${ts}, ${tenantCol}Source = "UrlClickEvents", Entity = AccountUpn, Detail = strcat(ActionType, " -> ", Url)\n),`,
+      `(\n    EmailEvents\n    | where ${ts} > ago(Lookback)\n    | where SenderFromDomain =~ TargetDomain or SenderMailFromDomain =~ TargetDomain\n    | project EventTime = ${ts}, ${tenantCol}Source = "EmailEvents", Entity = RecipientEmailAddress, Detail = strcat("From: ", SenderFromAddress, " | Subj: ", Subject)\n)`,
       `| order by EventTime desc`
     ].filter(Boolean).join("\n");
   };
 
   const renderKql = () => {
-    lastKql = buildSweepKql(lastResult, kqlPlatform);
+    lastKql = buildSweepKql(lastResult, kqlPlatform, kqlTenant);
     $("id-kql").textContent = lastKql;
   };
 
+  // ============================================================================
+  // Render Unified Triage Results
+  // ============================================================================
   const renderResult = (data) => {
     lastResult = data;
-    $("id-type-badge").textContent = data.type === "ip" ? "IPv4" : "DOMAIN";
+    const typeLabel = data.type === "hash"
+      ? `${data.hashAlgo || "FILE"} HASH`
+      : data.type === "url"
+        ? "URL"
+        : data.type === "ip"
+          ? "IP ADDRESS"
+          : "DOMAIN";
+    $("id-type-badge").textContent = typeLabel;
     $("id-title").textContent = data.query;
 
-    // Easy-to-read triage tags
+    // Freshness badge
+    const freshEl = $("id-freshness-badge");
+    if (freshEl) {
+      if (data.cachedAt) {
+        const age = formatAge(data.cachedAt);
+        const ttlHrs = data.cacheTtlSec ? Math.round(data.cacheTtlSec / 3600) : 0;
+        freshEl.textContent = data.cacheHit
+          ? `⚡ Cached ${age}${ttlHrs ? ` (${ttlHrs}h shared TTL)` : ""}`
+          : `🟢 Freshly fetched (${age})`;
+        freshEl.title = `Timestamp: ${data.cachedAt}`;
+      } else {
+        freshEl.textContent = "Live";
+      }
+    }
+
+    // Triage tags
     const toneClass = (t) =>
       t === "danger" ? "badge-danger" :
       t === "warn" ? "badge-warn" :
@@ -127,65 +358,212 @@
       `<span class="badge triage-pill ${toneClass(t.tone)}" title="${esc(t.detail || "")}">${esc(t.label)}</span>`
     ).join("");
 
-    const srcStr = (data.sources || []).length ? `Sources: ${data.sources.join(", ")}` : "Local validation only";
-    const degStr = (data.degraded || []).length ? ` · Unavailable: ${data.degraded.join(", ")}` : "";
+    const srcStr = (data.sources || []).length ? `Active sources: ${data.sources.join(", ")}` : "Local validation / fallback links";
+    const degStr = (data.degraded || []).length ? ` · Degraded / Limited: ${data.degraded.join(", ")}` : "";
     $("id-sources-line").textContent = srcStr + degStr;
 
-    // External pivots + share button
-    const qEnc = encodeURIComponent(data.query);
-    const pivots = [
-      data.type === "domain"
-        ? `<a class="mini-tab" href="/tools/email-dns/?domain=${qEnc}">🛡 Audit Email DNS ↗</a>`
-        : "",
-      `<a class="mini-tab" href="https://www.virustotal.com/gui/${data.type === "ip" ? "ip-address" : "domain"}/${qEnc}" target="_blank" rel="noopener">VirusTotal ↗</a>`,
-      `<a class="mini-tab" href="https://otx.alienvault.com/indicator/${data.type === "ip" ? "ip" : "domain"}/${qEnc}" target="_blank" rel="noopener">OTX ↗</a>`,
-      data.type === "ip"
-        ? `<a class="mini-tab" href="https://www.abuseipdb.com/check/${qEnc}" target="_blank" rel="noopener">AbuseIPDB ↗</a>`
-        : "",
-      data.type === "ip"
-        ? `<a class="mini-tab" href="https://viz.greynoise.io/ip/${qEnc}" target="_blank" rel="noopener">GreyNoise ↗</a>`
-        : "",
-      `<button type="button" id="id-share" class="btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;">🔗 Share</button>`
-    ];
-    $("id-pivots").innerHTML = pivots.join("");
-    const shareBtn = $("id-share");
-    if (shareBtn) {
-      shareBtn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(window.location.href);
-          const orig = shareBtn.textContent;
-          shareBtn.textContent = "✓ Copied!";
-          setTimeout(() => { shareBtn.textContent = orig; }, 1500);
-        } catch (_) {}
-      });
+    // Contextual external triage & sandbox pills
+    const hostEnc = encodeURIComponent(data.hostname || data.query);
+    const localPivots = [];
+    if (data.type === "domain" || data.type === "url") {
+      localPivots.push(`<a class="mini-tab" href="/tools/email-dns/?domain=${hostEnc}">🛡 Email DNS ↗</a>`);
+      localPivots.push(`<a class="mini-tab" href="/tools/cert-recon/?domain=${hostEnc}">🔐 Cert Recon ↗</a>`);
+    }
+    const extPivots = (data.externalLinks || []).map((l) =>
+      `<a class="mini-tab" href="${esc(safeHref(l.url))}" target="_blank" rel="noopener noreferrer" title="${esc(l.kind || "External Triage")}">${esc(l.name)} <span class="metric-dim" style="font-size:0.68rem;">${esc(l.kind || "")}</span> ↗</a>`
+    );
+    $("id-pivots").innerHTML = [...localPivots, ...extPivots].join("");
+
+    // Per-source HTTP 429 / Unconfigured / Auto-Fallback Notices
+    const fbWrap = $("id-fallbacks");
+    const statuses = data.sourceStatus && typeof data.sourceStatus === "object" ? Object.values(data.sourceStatus) : [];
+    const fallbackItems = statuses.filter((s) =>
+      s && (s.status === "rate_limited" || s.status === "unconfigured" || s.status === "fallback_used")
+    );
+    if (fallbackItems.length > 0) {
+      fbWrap.classList.remove("is-hidden");
+      fbWrap.innerHTML = `
+        <div class="tool-section-card fallback-notice-card">
+          <div class="tool-section-head" style="margin-bottom:0.5rem;">
+            <h4 style="margin:0;">⚡ Source Quotas, Fallbacks &amp; Direct Triage Links</h4>
+            <span class="badge badge-muted">Fail-Safe Mode</span>
+          </div>
+          <div class="fallback-rows">
+            ${fallbackItems.map((s) => {
+              const badge = s.status === "rate_limited"
+                ? `<span class="badge badge-warn">429 RATE LIMITED</span>`
+                : s.status === "fallback_used"
+                  ? `<span class="badge badge-cyan">AUTO BACKUP ACTIVE</span>`
+                  : `<span class="badge badge-muted">KEY OPTIONAL</span>`;
+              return `
+                <div class="fallback-row">
+                  <div class="fallback-row-info">
+                    ${badge}
+                    <strong>${esc(s.name)}</strong>
+                    <span class="metric-dim" style="font-size:0.8rem;">${esc(s.note || "")}</span>
+                  </div>
+                  ${s.fallbackUrl ? `<a class="btn-outline" style="padding:0.22rem 0.6rem; font-size:0.75rem; white-space:nowrap;" href="${esc(safeHref(s.fallbackUrl))}" target="_blank" rel="noopener noreferrer">Open on ${esc(s.name)} ↗</a>` : ""}
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    } else {
+      fbWrap.classList.add("is-hidden");
+      fbWrap.innerHTML = "";
     }
 
-    // Detail cards
+    // Detail Cards
     const cards = [];
 
-    // 1. Registration / Ownership (RDAP)
+    // 1. VirusTotal Multi-AV / Engine Card
+    if (data.virustotal) {
+      const vt = data.virustotal;
+      const ratioTone = vt.malicious >= 3 ? "badge-danger" : (vt.malicious > 0 || vt.suspicious > 0) ? "badge-warn" : "badge-accent";
+      const rows = [
+        ["Detections", `${vt.malicious} malicious · ${vt.suspicious} suspicious / ${vt.totalEngines} engines`],
+        ["Threat Label", vt.popularLabel || "—"],
+        ["File Name", vt.meaningfulName || (vt.names || [])[0] || "—"],
+        ["File Type / Size", [vt.fileType, formatBytes(vt.fileSize)].filter(Boolean).join(" · ") || "—"],
+        ["Signer", vt.signer || "—"],
+        ["ASN / Owner", [vt.asn, vt.asOwner].filter(Boolean).join(" ") || "—"],
+        ["Reputation", vt.reputation !== null && vt.reputation !== undefined ? String(vt.reputation) : "—"],
+        ["Categories", (vt.categories || []).join(", ") || "—"],
+        ["First / Last Seen", [vt.firstSeen, vt.lastAnalysis].filter(Boolean).join(" → ") || "—"]
+      ].filter(([, v]) => v && v !== "—");
+      const engList = (vt.flaggedEngines || []).map((e) => `${e.engine}: ${e.result}`).join("\n");
+      cards.push(`
+        <div class="tool-section-card">
+          <div class="tool-section-head">
+            <h4>VirusTotal Verdict</h4>
+            <span class="badge ${ratioTone}">${esc(vt.malicious)}/${esc(vt.totalEngines)}</span>
+          </div>
+          <div class="tool-kv-grid">${rows.map(([k, v]) => `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono">${esc(v)}</span></div>`).join("")}</div>
+          ${engList ? `<pre class="tool-mini-pre" style="margin-top:0.65rem;">${esc(engList)}</pre>` : ""}
+        </div>
+      `);
+    }
+
+    // 2. OPSWAT MetaDefender Backup Multi-AV Card
+    if (data.metadefender) {
+      const md = data.metadefender;
+      const mdTone = md.detected >= 3 ? "badge-danger" : md.detected > 0 ? "badge-warn" : "badge-accent";
+      cards.push(`
+        <div class="tool-section-card">
+          <div class="tool-section-head">
+            <h4>OPSWAT MetaDefender (Multi-AV)</h4>
+            <span class="badge ${mdTone}">${esc(md.detected)}/${esc(md.totalAvs)}</span>
+          </div>
+          <div class="tool-kv-grid">
+            ${md.threatName ? `<div class="tool-kv-row"><span class="tool-kv-key">Threat Name</span><span class="tool-kv-val mono">${esc(md.threatName)}</span></div>` : ""}
+            ${md.displayName ? `<div class="tool-kv-row"><span class="tool-kv-key">File Name</span><span class="tool-kv-val mono">${esc(md.displayName)}</span></div>` : ""}
+            ${md.fileType ? `<div class="tool-kv-row"><span class="tool-kv-key">File Type</span><span class="tool-kv-val mono">${esc(md.fileType)}</span></div>` : ""}
+            ${md.scanTime ? `<div class="tool-kv-row"><span class="tool-kv-key">Scan Date</span><span class="tool-kv-val mono">${esc(md.scanTime)}</span></div>` : ""}
+          </div>
+        </div>
+      `);
+    }
+
+    // 3. MalwareBazaar Card (Hashes)
+    if (data.malwarebazaar) {
+      const mb = data.malwarebazaar;
+      const rows = [
+        ["Malware Family", mb.signature || "Unclassified"],
+        ["File Name", mb.fileName || "—"],
+        ["MIME / Size", [mb.fileType, formatBytes(mb.fileSize)].filter(Boolean).join(" · ") || "—"],
+        ["Delivery", mb.deliveryMethod || "—"],
+        ["First Seen", mb.firstSeen || "—"],
+        ["Tags", (mb.tags || []).join(", ") || "—"],
+        ["YARA Matches", (mb.yaraRules || []).join(", ") || "—"],
+        ["SHA-256", mb.sha256 || "—"],
+        ["MD5", mb.md5 || "—"]
+      ].filter(([, v]) => v && v !== "—");
+      cards.push(`
+        <div class="tool-section-card">
+          <div class="tool-section-head">
+            <h4>abuse.ch MalwareBazaar</h4>
+            <a class="badge badge-danger" href="${esc(safeHref(mb.guiUrl))}" target="_blank" rel="noopener noreferrer">Sample ↗</a>
+          </div>
+          <div class="tool-kv-grid">${rows.map(([k, v]) => `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono" style="word-break:break-all;">${esc(v)}</span></div>`).join("")}</div>
+        </div>
+      `);
+    }
+
+    // 4. AbuseIPDB Card (IPs)
+    if (data.abuseipdb) {
+      const ab = data.abuseipdb;
+      const abTone = ab.confidenceScore >= 50 ? "badge-danger" : ab.confidenceScore >= 10 ? "badge-warn" : "badge-accent";
+      cards.push(`
+        <div class="tool-section-card">
+          <div class="tool-section-head">
+            <h4>AbuseIPDB Reputation</h4>
+            <span class="badge ${abTone}">${esc(ab.confidenceScore)}% Confidence</span>
+          </div>
+          <div class="tool-kv-grid">
+            <div class="tool-kv-row"><span class="tool-kv-key">Reports (90d)</span><span class="tool-kv-val mono">${esc(ab.totalReports)} reports from ${esc(ab.numDistinctUsers)} users</span></div>
+            <div class="tool-kv-row"><span class="tool-kv-key">Usage Type</span><span class="tool-kv-val mono">${esc(ab.usageType || "—")}</span></div>
+            <div class="tool-kv-row"><span class="tool-kv-key">ISP / Domain</span><span class="tool-kv-val mono">${esc([ab.isp, ab.domain].filter(Boolean).join(" · ") || "—")}</span></div>
+            ${ab.categories?.length ? `<div class="tool-kv-row"><span class="tool-kv-key">Top Categories</span><span class="tool-kv-val mono">${esc(ab.categories.join(", "))}</span></div>` : ""}
+            ${ab.lastReportedAt ? `<div class="tool-kv-row"><span class="tool-kv-key">Last Reported</span><span class="tool-kv-val mono">${esc(String(ab.lastReportedAt).slice(0, 10))}</span></div>` : ""}
+          </div>
+        </div>
+      `);
+    }
+
+    // 5. IPinfo / Geo-ASN & Privacy Signals Card
+    if (data.ipinfo) {
+      const g = data.ipinfo;
+      const privFlags = [];
+      if (g.privacy) {
+        if (g.privacy.vpn) privFlags.push(`VPN${g.privacy.service ? ` (${g.privacy.service})` : ""}`);
+        if (g.privacy.proxy) privFlags.push("Proxy");
+        if (g.privacy.tor) privFlags.push("Tor");
+        if (g.privacy.relay) privFlags.push("Relay");
+        if (g.privacy.hosting) privFlags.push("Hosting/DC");
+      }
+      const loc = [g.city, g.region, g.countryName || g.country].filter(Boolean).join(", ");
+      cards.push(`
+        <div class="tool-section-card">
+          <div class="tool-section-head">
+            <h4>Geolocation, ASN &amp; Network</h4>
+            <span class="badge badge-cyan">${esc(g.provider || "IPinfo")}</span>
+          </div>
+          <div class="tool-kv-grid">
+            <div class="tool-kv-row"><span class="tool-kv-key">Location</span><span class="tool-kv-val mono">${esc(loc || "—")}</span></div>
+            <div class="tool-kv-row"><span class="tool-kv-key">ASN / Org</span><span class="tool-kv-val mono">${esc([g.asn, g.org].filter(Boolean).join(" ") || "—")}</span></div>
+            ${g.hostname ? `<div class="tool-kv-row"><span class="tool-kv-key">Hostname</span><span class="tool-kv-val mono">${esc(g.hostname)}</span></div>` : ""}
+            ${privFlags.length ? `<div class="tool-kv-row"><span class="tool-kv-key">Privacy / Anon</span><span class="tool-kv-val mono">${esc(privFlags.join(" · "))}</span></div>` : ""}
+            ${g.anycast ? `<div class="tool-kv-row"><span class="tool-kv-key">Routing</span><span class="tool-kv-val mono">Anycast</span></div>` : ""}
+          </div>
+        </div>
+      `);
+    }
+
+    // 6. Registration / Ownership (RDAP)
     if (data.rdap || data.hostRdap) {
       const r = data.rdap || data.hostRdap;
       const rows = [
         ["Org / Name", r.name || "—"],
         ["Registrar", r.registrar || "—"],
         ["Country", r.country || data.otx?.country || "—"],
-        ["ASN", data.otx?.asn || "—"],
         ["CIDR / Range", r.cidr || data.hostRdap?.cidr || "—"],
         ["Registered", r.created ? `${r.created.slice(0, 10)}${r.ageDays !== null ? ` (${r.ageDays} days old)` : ""}` : "—"],
         ["Expires", r.expires ? r.expires.slice(0, 10) : "—"],
         ["Abuse Email", r.abuseEmail || "—"]
       ].filter(([, v]) => v && v !== "—");
-      cards.push(`
-        <div class="tool-section-card">
-          <h4>Ownership &amp; RDAP Metadata</h4>
-          <div class="tool-kv-grid">${rows.map(([k, v]) => `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono">${esc(v)}</span></div>`).join("")}</div>
-        </div>
-      `);
+      if (rows.length) {
+        cards.push(`
+          <div class="tool-section-card">
+            <h4>Ownership &amp; RDAP Metadata</h4>
+            <div class="tool-kv-grid">${rows.map(([k, v]) => `<div class="tool-kv-row"><span class="tool-kv-key">${esc(k)}</span><span class="tool-kv-val mono">${esc(v)}</span></div>`).join("")}</div>
+          </div>
+        `);
+      }
     }
 
-    // 2. DNS / Resolution
-    if (data.dns) {
+    // 7. DNS / Resolution
+    if (data.dns && ((data.dns.a || []).length || (data.dns.aaaa || []).length || (data.dns.ptr || []).length || (data.dns.mx || []).length)) {
       const aLinks = (data.dns.a || []).map((ip) =>
         `<button type="button" class="mini-tab" data-pivot-q="${esc(ip)}">${esc(ip)} 🔍</button>`
       ).join(" ");
@@ -202,7 +580,7 @@
       `);
     }
 
-    // 3. Threat Intelligence (OTX + ThreatFox + URLhaus + GreyNoise)
+    // 8. Threat Intelligence Hits (OTX + ThreatFox + URLhaus + GreyNoise + URLScan)
     const threatLines = [];
     if (data.greynoise) {
       threatLines.push(`GreyNoise: ${data.greynoise.classification.toUpperCase()} | RIOT=${data.greynoise.riot} | Noise=${data.greynoise.noise}${data.greynoise.name ? ` (${data.greynoise.name})` : ""}`);
@@ -219,17 +597,21 @@
       threatLines.push(`URLhaus: ${data.urlhaus.urlCount} malicious URL(s)`);
       (data.urlhaus.recentUrls || []).slice(0, 3).forEach((u) => threatLines.push(`  • [${u.status}] ${u.threat}: ${u.url.replace(/^https?:\/\//i, "hxxp://").replace(/\./g, "[.]")}`));
     }
+    if (data.urlscan && data.urlscan.total > 0) {
+      threatLines.push(`URLScan.io: ${data.urlscan.total} public scan(s) (${data.urlscan.maliciousCount} flagged malicious)`);
+      (data.urlscan.recentScans || []).slice(0, 3).forEach((s) => threatLines.push(`  • [${s.time}] ${s.malicious ? "MALICIOUS" : "clean"} · ${s.title || s.domain || s.ip}`));
+    }
     cards.push(`
       <div class="tool-section-card">
-        <h4>Threat Intelligence Hits</h4>
-        <pre class="tool-mini-pre">${esc(threatLines.length ? threatLines.join("\n") : "No threat intel hits reported.")}</pre>
+        <h4>Threat Intel Feeds (OTX · abuse.ch · GreyNoise · URLScan)</h4>
+        <pre class="tool-mini-pre">${esc(threatLines.length ? threatLines.join("\n") : "No threat intel hits reported across these feeds.")}</pre>
       </div>
     `);
 
-    // 4. Shodan InternetDB (Open Ports & Exposed CVEs)
+    // 9. Shodan InternetDB (Open Ports & Exposed CVEs)
     if (data.shodan) {
       const cveChips = (data.shodan.vulns || []).map((c) =>
-        `<a class="badge badge-danger" href="/hunting/builder/?cve=${encodeURIComponent(c)}" title="Open in CVE → IOC KQL Builder">${esc(c)} ⚡</a>`
+        `<a class="badge badge-danger" href="/cve/?id=${encodeURIComponent(c)}" title="Open Live CVE Deep-Dive">${esc(c)} 🔎</a>`
       ).join(" ");
       cards.push(`
         <div class="tool-section-card">
@@ -246,21 +628,26 @@
 
     $("id-cards").innerHTML = cards.join("");
     $("id-cards").querySelectorAll("[data-pivot-q]").forEach((btn) => {
-      btn.addEventListener("click", () => runLookup(btn.dataset.pivotQ));
+      btn.addEventListener("click", () => runLookup(btn.dataset.pivotQ, false));
     });
 
     renderKql();
     $("id-results").classList.remove("is-hidden");
   };
 
-  const runLookup = async (raw) => {
+  // ============================================================================
+  // Lookup Runner (Worker + Shared Cache + Fail-Safe Fallback)
+  // ============================================================================
+  const runLookup = async (raw, forceFresh = false) => {
     const q = String(raw || "").trim();
     if (!q) return;
     $("id-input").value = q;
     const btn = $("id-run");
     const statusEl = $("id-status");
     btn.textContent = "⏳ Triaging...";
-    statusEl.textContent = `Querying threat intel, RDAP, Shodan InternetDB, GreyNoise & DNS for ${q}...`;
+    statusEl.textContent = forceFresh
+      ? `Bypassing cache — pulling fresh live intel for ${q}...`
+      : `Querying unified threat intel for ${q}...`;
 
     try {
       const u = new URL(window.location.href);
@@ -271,17 +658,30 @@
     try {
       let result = null;
       if (PROXY_BASE) {
-        const res = await fetchJsonTimeout(`${PROXY_BASE}/intel?q=${encodeURIComponent(q)}`, 10000);
+        const qs = `q=${encodeURIComponent(q)}${forceFresh ? "&fresh=1" : ""}`;
+        const res = await fetchJsonTimeout(`${PROXY_BASE}/intel?${qs}`, 12000);
         if (res.status === 400 && res.data?.error) {
           statusEl.textContent = res.data.error;
           return;
+        }
+        if (res.status === 429 && res.data?.error) {
+          statusEl.textContent = `${res.data.error} (showing cached / fallback data if available)`;
         }
         if (res.ok && res.data && res.data.query) {
           result = res.data;
         }
       }
       if (!result) {
-        result = await fallbackClientLookup(q);
+        // Check local browser cache first before falling back
+        const local = readLocalCache()[q.toLowerCase()];
+        if (local && local.data && !forceFresh) {
+          result = { ...local.data, cacheHit: true, cachedAt: local.savedAt };
+        } else {
+          result = await fallbackClientLookup(q);
+        }
+      }
+      if (result && result.query && !result.private) {
+        writeLocalCache(result.query.toLowerCase(), result);
       }
       statusEl.textContent = `Triage complete for ${result.query}.`;
       renderResult(result);
@@ -290,16 +690,122 @@
     }
   };
 
-  $("id-run").addEventListener("click", () => runLookup($("id-input").value));
-  $("id-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runLookup($("id-input").value); });
+  // ============================================================================
+  // Local Drag-and-Drop File Hasher (Zero Uploads)
+  // ============================================================================
+  const hashLocalFile = async (file) => {
+    const out = $("id-file-hashes");
+    if (!file || !out) return;
+    if (file.size > 120 * 1024 * 1024) {
+      out.classList.remove("is-hidden");
+      out.innerHTML = `<div class="metric-dim mono">File exceeds 120 MB in-browser hashing safety cap. Compute SHA-256 locally via <code>Get-FileHash</code> or <code>sha256sum</code> and paste above.</div>`;
+      return;
+    }
+    out.classList.remove("is-hidden");
+    out.innerHTML = `<div class="metric-dim mono">⏳ Hashing <strong>${esc(file.name)}</strong> (${esc(formatBytes(file.size))}) locally in browser — 0 bytes uploaded...</div>`;
+
+    try {
+      const buf = await file.arrayBuffer();
+      const [sha256Buf, sha1Buf] = await Promise.all([
+        crypto.subtle.digest("SHA-256", buf),
+        crypto.subtle.digest("SHA-1", buf)
+      ]);
+      const sha256 = toHex(sha256Buf);
+      const sha1 = toHex(sha1Buf);
+      const md5 = md5Bytes(new Uint8Array(buf));
+
+      out.innerHTML = `
+        <div class="file-hash-meta">
+          <span><strong>${esc(file.name)}</strong> · ${esc(formatBytes(file.size))} · <span class="badge badge-accent">🔒 Hashed Locally</span></span>
+          <button type="button" id="id-hash-triage-btn" class="btn-solid" style="padding:0.3rem 0.72rem; font-size:0.78rem;">🔍 Triage SHA-256 Hash</button>
+        </div>
+        <div class="tool-kv-grid" style="margin-top:0.5rem;">
+          <div class="tool-kv-row"><span class="tool-kv-key">SHA-256</span><span class="tool-kv-val mono" style="word-break:break-all;">${esc(sha256)} <button type="button" class="mini-tab" data-copy-hash="${esc(sha256)}">Copy</button></span></div>
+          <div class="tool-kv-row"><span class="tool-kv-key">SHA-1</span><span class="tool-kv-val mono" style="word-break:break-all;">${esc(sha1)} <button type="button" class="mini-tab" data-copy-hash="${esc(sha1)}">Copy</button></span></div>
+          <div class="tool-kv-row"><span class="tool-kv-key">MD5</span><span class="tool-kv-val mono" style="word-break:break-all;">${esc(md5)} <button type="button" class="mini-tab" data-copy-hash="${esc(md5)}">Copy</button></span></div>
+        </div>
+      `;
+
+      $("id-hash-triage-btn").addEventListener("click", () => runLookup(sha256, false));
+      out.querySelectorAll("[data-copy-hash]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(b.dataset.copyHash);
+            const orig = b.textContent;
+            b.textContent = "✓";
+            setTimeout(() => { b.textContent = orig; }, 1200);
+          } catch (_) {}
+        });
+      });
+    } catch (_) {
+      out.innerHTML = `<div class="metric-dim mono">Could not read file in browser. Paste a SHA-256 / SHA-1 / MD5 hash directly above.</div>`;
+    }
+  };
+
+  const dropZone = $("id-file-drop");
+  const fileInput = $("id-file-input");
+  const pickBtn = $("id-file-pick");
+  if (dropZone && fileInput) {
+    if (pickBtn) pickBtn.addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+    dropZone.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      fileInput.click();
+    });
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) hashLocalFile(fileInput.files[0]);
+    });
+    ["dragenter", "dragover"].forEach((ev) => {
+      dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.add("is-dragover"); });
+    });
+    ["dragleave", "drop"].forEach((ev) => {
+      dropZone.addEventListener(ev, (e) => { e.preventDefault(); dropZone.classList.remove("is-dragover"); });
+    });
+    dropZone.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) hashLocalFile(f);
+    });
+  }
+
+  // ============================================================================
+  // Event Wiring
+  // ============================================================================
+  $("id-run").addEventListener("click", () => runLookup($("id-input").value, false));
+  $("id-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runLookup($("id-input").value, false); });
   document.querySelectorAll("[data-demo-q]").forEach((b) => {
-    b.addEventListener("click", () => runLookup(b.dataset.demoQ));
+    b.addEventListener("click", () => runLookup(b.dataset.demoQ, false));
   });
+  if ($("id-refresh")) {
+    $("id-refresh").addEventListener("click", () => {
+      if (lastResult && lastResult.query) runLookup(lastResult.query, true);
+    });
+  }
+  if ($("id-share")) {
+    $("id-share").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        const b = $("id-share");
+        const orig = b.textContent;
+        b.textContent = "✓ Copied!";
+        setTimeout(() => { b.textContent = orig; }, 1500);
+      } catch (_) {}
+    });
+  }
   document.querySelectorAll("[data-id-plat]").forEach((b) => {
     b.addEventListener("click", () => {
       document.querySelectorAll("[data-id-plat]").forEach((x) => x.classList.remove("active"));
       b.classList.add("active");
       kqlPlatform = b.dataset.idPlat;
+      renderKql();
+    });
+  });
+  document.querySelectorAll("[data-id-tenant]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-id-tenant]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      kqlTenant = b.dataset.idTenant;
       renderKql();
     });
   });
@@ -313,8 +819,9 @@
     } catch (_) {}
   });
 
+  renderRecentChips();
   const params = new URLSearchParams(window.location.search);
   if (params.get("q")) {
-    runLookup(params.get("q"));
+    runLookup(params.get("q"), false);
   }
 })();
