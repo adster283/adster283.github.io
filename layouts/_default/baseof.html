@@ -34,6 +34,15 @@
       </nav>
 
       <div class="header-actions">
+        {{ if .IsHome }}
+        <button type="button" class="tv-showcase-trigger" data-tv-showcase-trigger title="Clean full-screen TV wallboard mode — hides controls &amp; auto-scrolls your filtered alerts">
+          <span>📺 TV Mode</span>
+        </button>
+        {{ else }}
+        <a class="tv-showcase-trigger" href="{{ "/?tv=1" | relURL }}" title="Open homepage in full-screen TV Showcase Mode">
+          <span>📺 TV</span>
+        </a>
+        {{ end }}
         <a class="builder-nav-cta{{ if eq .RelPermalink "/hunting/builder/" }} active{{ end }}" href="{{ "/hunting/builder/" | relURL }}" title="1-Click CVE to IOC KQL Generator">
           <span>⚡ CVE → KQL</span>
         </a>

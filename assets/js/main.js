@@ -2837,7 +2837,9 @@
     tvScrollers.forEach((sc) => { sc.el.scrollTop = 0; });
   };
 
-  if (tvEnterBtn) tvEnterBtn.addEventListener("click", enterTvShowcase);
+  document.querySelectorAll("[data-tv-showcase-trigger]").forEach((btn) => {
+    btn.addEventListener("click", enterTvShowcase);
+  });
   if (tvExitBtn) tvExitBtn.addEventListener("click", exitTvShowcase);
   if (tvScrollToggle) {
     tvScrollToggle.addEventListener("click", () => {
