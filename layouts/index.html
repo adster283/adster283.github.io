@@ -126,6 +126,7 @@
       </button>
       <button type="button" class="tv-refresh-now" id="tv-refresh-now" title="Reload dashboard now" aria-label="Reload dashboard now">↻</button>
     </span>
+    <button type="button" class="tv-showcase-trigger" id="tv-showcase-enter" title="Clean full-screen TV wallboard mode — hides controls and smoothly auto-scrolls your filtered alerts &amp; CVEs (shortcut: ?tv=1)">📺 TV Mode</button>
   </div>
 </div>
 
@@ -200,6 +201,25 @@
 <div class="vendor-radar-strip is-hidden" id="vendor-radar-strip" aria-label="Filter dashboard by affected vendor">
   <span class="infra-legend-title mono">AFFECTED VENDORS:</span>
   <div class="vendor-radar-chips" id="vendor-radar-chips"></div>
+</div>
+
+<!-- Minimal TV Showcase HUD Bar (shown ONLY in TV Showcase Mode) -->
+<div class="tv-hud-bar is-hidden" id="tv-hud-bar" role="region" aria-label="TV Showcase controls">
+  <div class="tv-hud-left">
+    <span class="tv-live-dot" aria-hidden="true"></span>
+    <span class="tv-hud-brand mono">secnotes <span class="metric-dim">// LIVE THREAT RADAR</span></span>
+    <span class="badge badge-muted" id="tv-hud-filter-status">All active feeds</span>
+    <span class="badge badge-cyan" id="tv-hud-refresh-status">Auto-refresh 60m</span>
+  </div>
+  <div class="tv-hud-right">
+    <span class="tv-hud-clock mono" id="tv-hud-clock">--:--:--</span>
+    <div class="tv-hud-actions">
+      <button type="button" class="mini-tab" id="tv-scroll-toggle" title="Pause or resume smooth auto-scrolling">⏸ Pause</button>
+      <button type="button" class="mini-tab" id="tv-speed-toggle" title="Switch auto-scroll speed">🐢 Slow</button>
+      <button type="button" class="mini-tab" id="tv-fullscreen-btn" title="Toggle browser fullscreen">⛶ Fullscreen</button>
+      <button type="button" class="mini-tab active" id="tv-showcase-exit" title="Exit TV Showcase Mode (Esc)">✕ Exit TV</button>
+    </div>
+  </div>
 </div>
 
 <!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->

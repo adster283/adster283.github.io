@@ -2626,15 +2626,18 @@
     } catch (_) {}
   }
 
-  // 20. First-Visit Welcome Modal (only when no prior browser state exists)
+  // 20. First-Visit Welcome Modal (only when no prior browser state exists & not in ?tv=1 showcase mode)
   const welcomeModal = document.getElementById("welcome-modal");
   const WELCOME_KEY = "secnotes-welcome-seen-v1";
+  const urlParamsTv = new URLSearchParams(window.location.search);
+  const bootTvShowcase = urlParamsTv.get("tv") === "1" || (typeof sessionStorage !== "undefined" && sessionStorage.getItem("secnotes-tv-showcase") === "1");
   const closeWelcome = () => {
     if (welcomeModal) welcomeModal.classList.remove("open");
     try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_) {}
   };
   if (welcomeModal) {
     const hasPriorState = Boolean(
+      bootTvShowcase ||
       localStorage.getItem(WELCOME_KEY) ||
       localStorage.getItem("secnotes-theme") ||
       localStorage.getItem(VERIFIED_CVES_KEY) ||
@@ -2654,6 +2657,219 @@
     welcomeModal.addEventListener("click", (e) => { if (e.target === welcomeModal) closeWelcome(); });
   }
 
+  // 21. TV Showcase / Wallboard Mode (Zero-clutter full-screen radar + silky smooth dual-panel auto-scroll)
+  const tvEnterBtn = document.getElementById("tv-showcase-enter");
+  const tvExitBtn = document.getElementById("tv-showcase-exit");
+  const tvHudBar = document.getElementById("tv-hud-bar");
+  const tvScrollToggle = document.getElementById("tv-scroll-toggle");
+  const tvSpeedToggle = document.getElementById("tv-speed-toggle");
+  const tvFullscreenBtn = document.getElementById("tv-fullscreen-btn");
+  const tvClockEl = document.getElementById("tv-hud-clock");
+  const tvFilterStatusEl = document.getElementById("tv-hud-filter-status");
+  const tvRefreshStatusEl = document.getElementById("tv-hud-refresh-status");
+  const tvKevPanel = document.getElementById("home-kev-panel");
+  const tvCvssPanel = document.getElementById("home-cvss-panel");
+
+  let tvActive = false;
+  let tvPaused = false;
+  let tvSpeedIdx = 0;
+  const TV_SPEEDS = [
+    { label: "🐢 Slow", pxPerSec: 20 },
+    { label: "🚶 Med", pxPerSec: 38 },
+    { label: "🏃 Fast", pxPerSec: 60 }
+  ];
+  let tvRafId = null;
+  let tvClockInterval = null;
+  let tvPrevKevMode = null;
+  let tvLastTs = 0;
+
+  const makePanelScroller = (el) => ({
+    el,
+    pos: 0,
+    phase: "top-dwell", // "top-dwell" | "scrolling" | "bottom-dwell" | "resetting"
+    dwellUntil: 0,
+    hovered: false,
+    manualPauseUntil: 0
+  });
+
+  const tvScrollers = [tvKevPanel, tvCvssPanel].filter(Boolean).map(makePanelScroller);
+
+  tvScrollers.forEach((sc) => {
+    sc.el.addEventListener("mouseenter", () => { sc.hovered = true; });
+    sc.el.addEventListener("mouseleave", () => {
+      sc.hovered = false;
+      sc.pos = sc.el.scrollTop;
+    });
+    const onManualScroll = () => {
+      if (!tvActive) return;
+      sc.manualPauseUntil = performance.now() + 6000;
+      sc.pos = sc.el.scrollTop;
+    };
+    sc.el.addEventListener("wheel", onManualScroll, { passive: true });
+    sc.el.addEventListener("touchstart", onManualScroll, { passive: true });
+  });
+
+  const updateTvHudMeta = () => {
+    if (tvClockEl) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      const dateStr = now.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short" });
+      tvClockEl.textContent = `${timeStr} · ${dateStr}`;
+    }
+    if (tvFilterStatusEl) {
+      const pk = getActivePackObjs().length;
+      const vn = Object.keys(getHiddenVendors()).length;
+      const pr = Object.keys(getHiddenProducts()).length;
+      const cv = Object.keys(getVerifiedCves()).length;
+      const parts = [];
+      if (pk) parts.push(`${pk} pack${pk === 1 ? "" : "s"}`);
+      if (vn) parts.push(`${vn} vendor${vn === 1 ? "" : "s"}`);
+      if (pr) parts.push(`${pr} product${pr === 1 ? "" : "s"}`);
+      if (cv) parts.push(`${cv} item${cv === 1 ? "" : "s"}`);
+      const cvssLbl = activeCvssMode === "all" ? "CVSS 9.0+" : (activeCvssMode === "9.5" ? "CVSS 9.5+" : (activeCvssMode === "9.8" ? "CVSS 9.8+" : activeCvssMode.toUpperCase()));
+      tvFilterStatusEl.textContent = parts.length ? `🎛 ${parts.join(", ")} silenced · ${cvssLbl}` : `All active feeds · ${cvssLbl}`;
+    }
+    if (tvRefreshStatusEl) {
+      const mainRefreshLbl = document.getElementById("tv-refresh-label");
+      if (mainRefreshLbl && mainRefreshLbl.textContent) {
+        tvRefreshStatusEl.textContent = mainRefreshLbl.textContent.trim();
+      }
+    }
+  };
+
+  const tvScrollLoop = (ts) => {
+    if (!tvActive) return;
+    if (!tvLastTs) tvLastTs = ts;
+    const dt = Math.min(0.1, (ts - tvLastTs) / 1000);
+    tvLastTs = ts;
+
+    if (!tvPaused) {
+      const speed = TV_SPEEDS[tvSpeedIdx].pxPerSec;
+      tvScrollers.forEach((sc) => {
+        if (sc.hovered || ts < sc.manualPauseUntil) return;
+        const maxScroll = sc.el.scrollHeight - sc.el.clientHeight;
+        if (maxScroll <= 16) return; // Everything already fits cleanly on screen
+
+        if (sc.phase === "top-dwell") {
+          if (ts >= sc.dwellUntil) {
+            sc.phase = "scrolling";
+            sc.pos = sc.el.scrollTop;
+          }
+        } else if (sc.phase === "scrolling") {
+          sc.pos += speed * dt;
+          if (sc.pos >= maxScroll) {
+            sc.pos = maxScroll;
+            sc.el.scrollTop = maxScroll;
+            sc.phase = "bottom-dwell";
+            sc.dwellUntil = ts + 4500;
+          } else {
+            sc.el.scrollTop = sc.pos;
+          }
+        } else if (sc.phase === "bottom-dwell") {
+          if (ts >= sc.dwellUntil) {
+            sc.phase = "resetting";
+            sc.el.scrollTo({ top: 0, behavior: "smooth" });
+            sc.dwellUntil = ts + 1400;
+          }
+        } else if (sc.phase === "resetting") {
+          if (ts >= sc.dwellUntil || sc.el.scrollTop <= 2) {
+            sc.pos = 0;
+            sc.el.scrollTop = 0;
+            sc.phase = "top-dwell";
+            sc.dwellUntil = ts + 5000;
+          }
+        }
+      });
+    }
+    tvRafId = requestAnimationFrame(tvScrollLoop);
+  };
+
+  const enterTvShowcase = () => {
+    if (!tvHudBar || tvScrollers.length === 0) return;
+    tvActive = true;
+    tvPaused = false;
+    document.body.classList.add("tv-showcase-mode");
+    tvHudBar.classList.remove("is-hidden");
+    try { sessionStorage.setItem("secnotes-tv-showcase", "1"); } catch (_) {}
+
+    // If current left filter has <5 visible items (e.g. quiet 48h window), broaden to all filtered items for TV showcase
+    const visibleLeft = kevHomeItems.filter((el) => !el.classList.contains("is-hidden")).length;
+    if (visibleLeft < 5 && activeKevMode === "fresh") {
+      tvPrevKevMode = activeKevMode;
+      activeKevMode = "recent";
+      applyHomeKevFilters();
+    }
+
+    if (tvScrollToggle) tvScrollToggle.textContent = "⏸ Pause";
+    if (tvSpeedToggle) tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
+
+    const now = performance.now();
+    tvScrollers.forEach((sc, idx) => {
+      sc.el.scrollTop = 0;
+      sc.pos = 0;
+      sc.phase = "top-dwell";
+      sc.dwellUntil = now + 4500 + (idx * 1200); // slight stagger between left & right columns
+    });
+
+    updateTvHudMeta();
+    if (tvClockInterval) clearInterval(tvClockInterval);
+    tvClockInterval = setInterval(updateTvHudMeta, 1000);
+    tvLastTs = 0;
+    if (tvRafId) cancelAnimationFrame(tvRafId);
+    tvRafId = requestAnimationFrame(tvScrollLoop);
+  };
+
+  const exitTvShowcase = () => {
+    tvActive = false;
+    document.body.classList.remove("tv-showcase-mode");
+    if (tvHudBar) tvHudBar.classList.add("is-hidden");
+    try { sessionStorage.removeItem("secnotes-tv-showcase"); } catch (_) {}
+    if (tvRafId) { cancelAnimationFrame(tvRafId); tvRafId = null; }
+    if (tvClockInterval) { clearInterval(tvClockInterval); tvClockInterval = null; }
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    if (tvPrevKevMode) {
+      activeKevMode = tvPrevKevMode;
+      tvPrevKevMode = null;
+      applyHomeKevFilters();
+    }
+    tvScrollers.forEach((sc) => { sc.el.scrollTop = 0; });
+  };
+
+  if (tvEnterBtn) tvEnterBtn.addEventListener("click", enterTvShowcase);
+  if (tvExitBtn) tvExitBtn.addEventListener("click", exitTvShowcase);
+  if (tvScrollToggle) {
+    tvScrollToggle.addEventListener("click", () => {
+      tvPaused = !tvPaused;
+      tvScrollToggle.textContent = tvPaused ? "▶ Resume" : "⏸ Pause";
+      if (!tvPaused) {
+        tvScrollers.forEach((sc) => { sc.pos = sc.el.scrollTop; });
+      }
+    });
+  }
+  if (tvSpeedToggle) {
+    tvSpeedToggle.addEventListener("click", () => {
+      tvSpeedIdx = (tvSpeedIdx + 1) % TV_SPEEDS.length;
+      tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
+    });
+  }
+  if (tvFullscreenBtn) {
+    tvFullscreenBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      tvFullscreenBtn.textContent = document.fullscreenElement ? "⛶ Windowed" : "⛶ Fullscreen";
+    });
+  }
+  if (bootTvShowcase && tvHudBar && tvScrollers.length > 0) {
+    enterTvShowcase();
+  }
+
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     const inInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
@@ -2665,9 +2881,10 @@
       openSearch();
     } else if (e.key === "Escape") {
       if (modal && modal.classList.contains("open")) closeSearch();
-      if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
-      if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
-      if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
+      else if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
+      else if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
+      else if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
+      else if (tvActive) exitTvShowcase();
     }
   });
 })();
