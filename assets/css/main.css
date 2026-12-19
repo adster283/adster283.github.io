@@ -2058,9 +2058,11 @@ body.wide-reading .article-wrap-guide {
   display: none;
   align-items: flex-start;
   justify-content: center;
-  padding: 10vh 1rem 1rem;
+  padding: 8vh 1rem 1rem;
   background: rgba(2, 6, 23, 0.72);
   backdrop-filter: blur(4px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .search-modal.open {
@@ -2070,6 +2072,10 @@ body.wide-reading .article-wrap-guide {
 .search-dialog {
   width: 100%;
   max-width: 620px;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
   background: var(--bg-elevated);
   border: 1px solid var(--border-bright);
   border-radius: var(--radius);
@@ -4819,11 +4825,30 @@ a.ie-ioc-row:hover {
 .welcome-dialog {
   max-width: 680px;
 }
+.welcome-dialog .hunt-picker-head {
+  flex-shrink: 0;
+  padding: 1rem 1.15rem 0.75rem;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--border);
+}
+.welcome-footer {
+  flex-shrink: 0;
+}
+.hunt-picker-grid {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .welcome-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   padding: 0.95rem 1.15rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .welcome-item {
   padding: 0.75rem 0.85rem;
@@ -4864,8 +4889,35 @@ a.ie-ioc-row:hover {
   color: var(--accent);
 }
 @media (max-width: 640px) {
+  .search-modal {
+    padding: 0.75rem;
+    align-items: center;
+  }
+  .search-dialog {
+    max-height: calc(100vh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .welcome-dialog .hunt-picker-head {
+    padding: 0.85rem 0.95rem 0.7rem;
+  }
   .welcome-grid {
     grid-template-columns: 1fr;
+    gap: 0.6rem;
+    padding: 0.75rem 0.95rem;
+  }
+  .welcome-item {
+    padding: 0.65rem 0.75rem;
+  }
+  .welcome-footer {
+    padding: 0.75rem 0.95rem;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .welcome-footer .btn-solid,
+  .welcome-footer .btn-outline {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
   }
 }
 
