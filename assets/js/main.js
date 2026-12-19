@@ -498,10 +498,57 @@
     setInterval(updateFreshnessPills, 60000);
   }
 
-  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip + CVE/Vendor/Product Suppression
+  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip + Silence Packs & Exclusions
   const VERIFIED_CVES_KEY = "secnotes-verified-cves-v1";
   const HIDDEN_VENDORS_KEY = "secnotes-hidden-vendors-v1";
   const HIDDEN_PRODUCTS_KEY = "secnotes-hidden-products-v1";
+  const SILENCE_PACKS_KEY = "secnotes-silence-packs-v1";
+
+  const SILENCE_PACKS = [
+    {
+      id: "soho-routers",
+      icon: "🌐",
+      name: "Consumer / SOHO Routers & IoT",
+      desc: "Tenda, TOTOLINK, D-Link, TP-Link, Netgear, Linksys, DrayTek, Wavlink, Hikvision, Dahua",
+      terms: ["tenda", "totolink", "d-link", "tp-link", "netgear", "linksys", "draytek", "wavlink", "trendnet", "lb-link", "cudy", "mercusys", "hikvision", "dahua", "asus router", "edimax", "toto-link"]
+    },
+    {
+      id: "cms-plugins",
+      icon: "📝",
+      name: "CMS, Blogs & Website Plugins",
+      desc: "WordPress, Elementor, WooCommerce, Drupal, Joomla, Magento, PrestaShop, TYPO3, Moodle",
+      terms: ["wordpress", "elementor", "woocommerce", "drupal", "joomla", "magento", "prestashop", "typo3", "craft cms", "moodle", "phpbb", "mediawiki", "wp-content", "wordpress plugin"]
+    },
+    {
+      id: "niche-php",
+      icon: "🧪",
+      name: "Niche PHP / Hobby & Self-Hosted Apps",
+      desc: "SourceCodester, Code-Projects, PHPGurukul, Campcodes, Kashipara, Dolibarr, GLPI, osTicket, Liferay",
+      terms: ["code-projects", "sourcecodester", "phpgurukul", "campcodes", "kashipara", "1000 projects", "oretnom23", "itsourcecode", "dolibarr", "glpi", "osticket", "liferay", "matomo", "owncloud", "nextcloud"]
+    },
+    {
+      id: "browsers-mobile",
+      icon: "📱",
+      name: "Browsers & Consumer Mobile/OS",
+      desc: "Chrome, Firefox, Edge, Safari, Android, iOS, iPadOS, macOS, Xiaomi, Qualcomm, MediaTek",
+      terms: ["google chrome", "chromium", "mozilla firefox", "microsoft edge", "apple safari", "android", "ipados", "macos", "xiaomi", "qualcomm", "mediatek", "samsung mobile"]
+    },
+    {
+      id: "ot-industrial",
+      icon: "🏭",
+      name: "Industrial / OT & Healthcare Niche",
+      desc: "Siemens, Schneider Electric, Rockwell, Honeywell, Mitsubishi, ABB, Yokogawa, Advantech, Moxa",
+      terms: ["siemens", "schneider electric", "rockwell automation", "honeywell", "mitsubishi electric", "yokogawa", "advantech", "moxa", "delta electronics", "philips healthcare", "ge healthcare"]
+    }
+  ];
+
+  const VENDOR_CATALOG = {
+    net: ["Cisco", "Fortinet", "Palo Alto", "Juniper", "Ivanti", "Citrix", "F5", "SonicWall", "Ubiquiti", "Check Point", "WatchGuard", "Barracuda", "Sophos", "Zscaler", "Netskope"],
+    infra: ["VMware", "Dell", "HPE", "Supermicro", "Lenovo", "Veeam", "Nutanix", "Proxmox"],
+    apps: ["Oracle", "SAP", "Atlassian", "GitLab", "Jenkins", "Adobe", "ServiceNow", "SolarWinds", "Salesforce", "IBM", "Red Hat", "SUSE", "WordPress", "Apple"],
+    cloud: ["PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Elastic", "Kubernetes", "Docker", "HashiCorp", "Grafana", "AWS", "Google Cloud", "Cloudflare"]
+  };
+
   const normSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const readLocalObj = (k) => {
     try {
@@ -518,30 +565,45 @@
   const saveHiddenVendors = (m) => saveLocalObj(HIDDEN_VENDORS_KEY, m);
   const getHiddenProducts = () => readLocalObj(HIDDEN_PRODUCTS_KEY);
   const saveHiddenProducts = (m) => saveLocalObj(HIDDEN_PRODUCTS_KEY, m);
+  const getSilencePacks = () => readLocalObj(SILENCE_PACKS_KEY);
+  const saveSilencePacks = (m) => saveLocalObj(SILENCE_PACKS_KEY, m);
 
-  const getItemCveId = (el) => {
+  const getItemKeyId = (el) => {
+    const dataId = (el.dataset.itemId || "").trim();
+    if (dataId) return dataId.toUpperCase();
     const link = el.querySelector(".kev-cve");
-    const txt = link ? link.textContent.trim().toUpperCase() : "";
-    return /^CVE-\d{4}-\d{4,7}$/.test(txt) ? txt : "";
+    return link ? link.textContent.trim().toUpperCase() : "";
   };
 
-  const isItemSuppressed = (el, verifiedCves, hiddenVendors, hiddenProducts) => {
-    const cveId = getItemCveId(el);
-    if (cveId && verifiedCves[cveId]) return true;
+  const matchesSilencePack = (el, pack) => {
+    const txt = `${el.dataset.vendorLabel || ""} ${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
+    return (pack.terms || []).some((term) => txt.includes(term));
+  };
+
+  const isItemSuppressed = (el, verifiedCves, hiddenVendors, hiddenProducts, activePacks) => {
+    const itemId = getItemKeyId(el);
+    if (itemId && verifiedCves[itemId]) return true;
+    const itemText = `${el.dataset.vendorLabel || ""} ${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
+
+    // Check enabled 1-click Silence Packs
+    if (activePacks && activePacks.length > 0) {
+      for (const pack of activePacks) {
+        if (pack.terms.some((term) => itemText.includes(term))) return true;
+      }
+    }
+
     const vKeys = Object.keys(hiddenVendors || {});
-    const pKeys = Object.keys(hiddenProducts || {});
     if (vKeys.length > 0) {
       const itemVendorKey = normSlug(el.dataset.vendor || el.dataset.vendorLabel || "");
-      const itemText = `${el.dataset.vendorLabel || ""} ${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
       for (const vk of vKeys) {
         const label = String(hiddenVendors[vk]?.label || vk).toLowerCase();
         if (itemVendorKey && (itemVendorKey === vk || itemVendorKey.includes(vk) || vk.includes(itemVendorKey))) return true;
         if (label.length >= 3 && itemText.includes(label)) return true;
       }
     }
+    const pKeys = Object.keys(hiddenProducts || {});
     if (pKeys.length > 0) {
       const itemProdKey = normSlug(el.dataset.product || "");
-      const itemText = `${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
       for (const pk of pKeys) {
         const label = String(hiddenProducts[pk]?.label || pk).toLowerCase();
         if (itemProdKey && (itemProdKey === pk || itemProdKey.includes(pk))) return true;
@@ -549,6 +611,11 @@
       }
     }
     return false;
+  };
+
+  const getActivePackObjs = () => {
+    const enabled = getSilencePacks();
+    return SILENCE_PACKS.filter((p) => Boolean(enabled[p.id]));
   };
 
   const kevModeBtns = document.querySelectorAll("[data-kev-mode]");
@@ -565,21 +632,42 @@
 
   const syncVerifiedPill = () => {
     if (!verifiedHiddenPill) return;
+    const pkCount = getActivePackObjs().length;
     const cCount = Object.keys(getVerifiedCves()).length;
     const vCount = Object.keys(getHiddenVendors()).length;
     const pCount = Object.keys(getHiddenProducts()).length;
-    const total = cCount + vCount + pCount;
+    const total = pkCount + cCount + vCount + pCount;
     if (total > 0) {
       const parts = [];
+      if (pkCount) parts.push(`${pkCount} pack${pkCount === 1 ? "" : "s"}`);
       if (vCount) parts.push(`${vCount} vendor${vCount === 1 ? "" : "s"}`);
       if (pCount) parts.push(`${pCount} product${pCount === 1 ? "" : "s"}`);
-      if (cCount) parts.push(`${cCount} CVE${cCount === 1 ? "" : "s"}`);
-      verifiedHiddenPill.textContent = `✓ ${parts.join(", ")} hidden · Manage`;
+      if (cCount) parts.push(`${cCount} item${cCount === 1 ? "" : "s"}`);
+      verifiedHiddenPill.textContent = `🎛 ${parts.join(", ")} silenced`;
       verifiedHiddenPill.classList.add("active");
     } else {
-      verifiedHiddenPill.textContent = "🚫 Hide Vendors / CVEs";
+      verifiedHiddenPill.textContent = "🎛 Silence Noise / Filters";
       verifiedHiddenPill.classList.remove("active");
     }
+  };
+
+  const updateCvssTabCounts = (verified, hVendors, hProducts, activePacks) => {
+    if (cvssHomeItems.length === 0) return;
+    let c98 = 0, c95 = 0, c90 = 0;
+    cvssHomeItems.forEach((item) => {
+      if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) return;
+      if (hideBrowsers && item.dataset.browser === "true") return;
+      const sc = parseFloat(item.dataset.score || "0");
+      c90++;
+      if (sc >= 9.5) c95++;
+      if (sc >= 9.8) c98++;
+    });
+    const b98 = document.querySelector('[data-cvss-filter="9.8"]');
+    const b95 = document.querySelector('[data-cvss-filter="9.5"]');
+    const b90 = document.querySelector('[data-cvss-filter="all"]');
+    if (b98) b98.textContent = `9.8+ (${c98})`;
+    if (b95) b95.textContent = `9.5+ (${c95})`;
+    if (b90) b90.textContent = `9.0+ (${c90})`;
   };
 
   const applyHomeKevFilters = () => {
@@ -587,9 +675,10 @@
     const verified = getVerifiedCves();
     const hVendors = getHiddenVendors();
     const hProducts = getHiddenProducts();
+    const activePacks = getActivePackObjs();
     let visible = 0;
     kevHomeItems.forEach((item) => {
-      if (isItemSuppressed(item, verified, hVendors, hProducts)) {
+      if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) {
         item.classList.add("is-hidden");
         return;
       }
@@ -624,9 +713,11 @@
     const verified = getVerifiedCves();
     const hVendors = getHiddenVendors();
     const hProducts = getHiddenProducts();
+    const activePacks = getActivePackObjs();
+    updateCvssTabCounts(verified, hVendors, hProducts, activePacks);
     let visible = 0;
     cvssHomeItems.forEach((item) => {
-      if (isItemSuppressed(item, verified, hVendors, hProducts)) {
+      if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) {
         item.classList.add("is-hidden");
         return;
       }
@@ -660,7 +751,7 @@
     if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
   };
 
-  // Apply verified CVE / Vendor / Product suppression on initial load
+  // Apply verified CVE / Vendor / Product / Silence Pack suppression on initial load
   if (kevHomeItems.length > 0 || cvssHomeItems.length > 0) {
     syncVerifiedPill();
     applyHomeKevFilters();
@@ -2005,9 +2096,15 @@
     }, 30000);
   }
 
-  // 18. Verified / Suppressed CVEs, Vendors & Products Archive Modal Manager
+  // 18. Feed Hygiene Studio: 1-Click Silence Packs + Vendor Categories + Quick Card Silence & Undo Bar
   const verifiedModal = document.getElementById("verified-modal");
   const verifiedListEl = document.getElementById("verified-list");
+  const packsGridEl = document.getElementById("silence-packs-grid");
+  const catChipsEl = document.getElementById("silence-cat-chips");
+  const undoBarEl = document.getElementById("silence-undo-bar");
+  let activeSilenceCat = "live";
+  let undoTimer = null;
+
   const closeVerifiedModal = () => { if (verifiedModal) verifiedModal.classList.remove("open"); };
   const refreshAllSuppressions = () => {
     syncVerifiedPill();
@@ -2015,68 +2112,187 @@
     applyHomeCvssFilters();
     renderVerifiedModal();
   };
+
+  // 1-Click Quick Silence button on homepage cards + 6-second Undo / "Also hide Vendor" toast
+  const showSilenceUndo = (itemId, vendorLabel) => {
+    if (!undoBarEl) return;
+    if (undoTimer) clearTimeout(undoTimer);
+    undoBarEl.innerHTML = `
+      <span class="mono" style="font-size:0.78rem;">🔇 Silenced <strong>${escapeHtml(itemId)}</strong></span>
+      <div style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+        ${vendorLabel ? `<button type="button" class="mini-tab" id="undo-hide-vendor">🚫 Also hide all ${escapeHtml(vendorLabel)}</button>` : ""}
+        <button type="button" class="btn-outline" id="undo-restore-item" style="padding:0.2rem 0.55rem; font-size:0.74rem;">↩ Undo</button>
+      </div>
+    `;
+    undoBarEl.classList.remove("is-hidden");
+    const hideVendorBtn = document.getElementById("undo-hide-vendor");
+    if (hideVendorBtn && vendorLabel) {
+      hideVendorBtn.addEventListener("click", () => {
+        const vm = getHiddenVendors();
+        vm[normSlug(vendorLabel)] = { label: vendorLabel, reason: "Vendor silenced from feed", at: new Date().toISOString() };
+        saveHiddenVendors(vm);
+        refreshAllSuppressions();
+        undoBarEl.classList.add("is-hidden");
+      });
+    }
+    const restoreBtn = document.getElementById("undo-restore-item");
+    if (restoreBtn) {
+      restoreBtn.addEventListener("click", () => {
+        const cm = getVerifiedCves();
+        delete cm[itemId];
+        saveVerifiedCves(cm);
+        refreshAllSuppressions();
+        undoBarEl.classList.add("is-hidden");
+      });
+    }
+    undoTimer = setTimeout(() => undoBarEl.classList.add("is-hidden"), 6500);
+  };
+
+  document.querySelectorAll("[data-quick-silence]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const rawId = (btn.dataset.quickSilence || "").trim().toUpperCase();
+      if (!rawId) return;
+      const vendor = (btn.dataset.silenceVendor || "").trim();
+      const title = (btn.dataset.silenceTitle || "").trim();
+      const cur = getVerifiedCves();
+      cur[rawId] = { reason: "Silenced from radar", title, at: new Date().toISOString() };
+      saveVerifiedCves(cur);
+      refreshAllSuppressions();
+      showSilenceUndo(rawId, vendor);
+    });
+  });
+
+  const renderSilencePacks = () => {
+    if (!packsGridEl) return;
+    const enabled = getSilencePacks();
+    const allCards = [...kevHomeItems, ...cvssHomeItems];
+    packsGridEl.innerHTML = SILENCE_PACKS.map((p) => {
+      const isOn = Boolean(enabled[p.id]);
+      const hits = allCards.filter((el) => matchesSilencePack(el, p)).length;
+      return `
+        <button type="button" class="silence-pack-card${isOn ? " is-active" : ""}" data-toggle-pack="${escapeHtml(p.id)}" aria-pressed="${isOn ? "true" : "false"}">
+          <div class="silence-pack-top">
+            <strong>${p.icon} ${escapeHtml(p.name)}</strong>
+            <span class="badge ${isOn ? "badge-accent" : "badge-muted"}">${isOn ? `✓ ON${hits ? ` (${hits} hidden)` : ""}` : (hits ? `${hits} in feed` : "OFF")}</span>
+          </div>
+          <div class="silence-pack-desc">${escapeHtml(p.desc)}</div>
+        </button>
+      `;
+    }).join("");
+
+    packsGridEl.querySelectorAll("[data-toggle-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.togglePack;
+        const cur = getSilencePacks();
+        if (cur[id]) delete cur[id];
+        else cur[id] = true;
+        saveSilencePacks(cur);
+        refreshAllSuppressions();
+      });
+    });
+  };
+
+  const renderCategoryVendorChips = () => {
+    if (!catChipsEl) return;
+    const vendorMap = getHiddenVendors();
+    let list = [];
+    if (activeSilenceCat === "live") {
+      const counts = new Map();
+      [...kevHomeItems, ...cvssHomeItems].forEach((el) => {
+        const label = (el.dataset.vendorLabel || "").trim();
+        if (!label || label.length < 2) return;
+        const key = normSlug(label);
+        if (!counts.has(key)) counts.set(key, { label, count: 0 });
+        counts.get(key).count += 1;
+      });
+      list = Array.from(counts.values())
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .slice(0, 22);
+    } else {
+      list = (VENDOR_CATALOG[activeSilenceCat] || []).map((label) => ({ label, count: 0 }));
+    }
+
+    if (!list.length) {
+      catChipsEl.innerHTML = `<span class="metric-dim mono" style="font-size:0.75rem;">No vendors detected yet.</span>`;
+      return;
+    }
+
+    catChipsEl.innerHTML = list.map((v) => {
+      const k = normSlug(v.label);
+      const isHidden = Boolean(vendorMap[k]);
+      return `<button type="button" class="mini-tab${isHidden ? " active" : ""}" data-cat-hide-vendor="${escapeHtml(v.label)}">${isHidden ? "🚫 " : ""}${escapeHtml(v.label)}${v.count > 0 ? ` <span class="metric-dim">(${v.count})</span>` : ""}</button>`;
+    }).join("");
+
+    catChipsEl.querySelectorAll("[data-cat-hide-vendor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const label = btn.dataset.catHideVendor;
+        const k = normSlug(label);
+        const cur = getHiddenVendors();
+        if (cur[k]) delete cur[k];
+        else cur[k] = { label, reason: "Vendor not in our environment", at: new Date().toISOString() };
+        saveHiddenVendors(cur);
+        refreshAllSuppressions();
+      });
+    });
+  };
+
   const renderVerifiedModal = () => {
+    renderSilencePacks();
+    renderCategoryVendorChips();
     if (!verifiedListEl) return;
     const cveMap = getVerifiedCves();
     const vendorMap = getHiddenVendors();
     const prodMap = getHiddenProducts();
-
-    // Update active state on Quick Hide Vendor pills
-    document.querySelectorAll("[data-quick-hide-vendor]").forEach((btn) => {
-      const k = normSlug(btn.dataset.quickHideVendor);
-      btn.classList.toggle("active", Boolean(vendorMap[k]));
-    });
 
     const vEntries = Object.entries(vendorMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
     const pEntries = Object.entries(prodMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
     const cEntries = Object.entries(cveMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
 
     if (!vEntries.length && !pEntries.length && !cEntries.length) {
-      verifiedListEl.innerHTML = `<div class="metric-dim mono" style="padding:1rem; text-align:center;">No vendors, products, or CVEs are hidden yet. Click a vendor pill above (e.g. <strong>Cisco</strong>) or open any CVE overview to mark it as not vulnerable.</div>`;
+      verifiedListEl.innerHTML = `<div class="metric-dim mono" style="padding:0.5rem 0; font-size:0.78rem;">No individual vendors, products, or CVEs silenced yet — toggle a Silence Pack above or click any vendor chip.</div>`;
       return;
     }
 
     const blocks = [];
     if (vEntries.length) {
-      blocks.push(`<div class="verified-group-head mono">🚫 Hidden Vendors (${vEntries.length})</div>` + vEntries.map(([k, info]) => `
+      blocks.push(`<div class="verified-group-head mono">🚫 Silenced Vendors (${vEntries.length})</div>` + vEntries.map(([k, info]) => `
         <div class="verified-row">
           <div class="verified-row-main">
             <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
               <strong>${escapeHtml(info?.label || k)}</strong>
-              <span class="badge badge-warn">VENDOR EXCLUDED</span>
+              <span class="badge badge-warn">VENDOR</span>
               ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
             </div>
-            <div class="metric-dim" style="font-size:0.76rem; margin-top:0.15rem;">${escapeHtml(info?.reason || "Vendor not in our environment")}</div>
           </div>
           <button type="button" class="mini-tab" data-restore-vendor="${escapeHtml(k)}">↩ Unhide</button>
         </div>
       `).join(""));
     }
     if (pEntries.length) {
-      blocks.push(`<div class="verified-group-head mono">🚫 Hidden Products (${pEntries.length})</div>` + pEntries.map(([k, info]) => `
+      blocks.push(`<div class="verified-group-head mono">🚫 Silenced Products (${pEntries.length})</div>` + pEntries.map(([k, info]) => `
         <div class="verified-row">
           <div class="verified-row-main">
             <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
               <strong>${escapeHtml(info?.label || k)}</strong>
-              <span class="badge badge-cyan">PRODUCT EXCLUDED</span>
+              <span class="badge badge-cyan">PRODUCT</span>
               ${info?.vendor ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(info.vendor)}</span>` : ""}
             </div>
-            <div class="metric-dim" style="font-size:0.76rem; margin-top:0.15rem;">${escapeHtml(info?.reason || "Product not in our environment")}</div>
           </div>
           <button type="button" class="mini-tab" data-restore-product="${escapeHtml(k)}">↩ Unhide</button>
         </div>
       `).join(""));
     }
     if (cEntries.length) {
-      blocks.push(`<div class="verified-group-head mono">✓ Verified / Hidden CVEs (${cEntries.length})</div>` + cEntries.map(([cveId, info]) => `
+      blocks.push(`<div class="verified-group-head mono">🔇 Silenced / Verified Items (${cEntries.length})</div>` + cEntries.map(([cveId, info]) => `
         <div class="verified-row">
           <div class="verified-row-main">
             <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
-              <a class="kev-cve" href="/cve/?id=${encodeURIComponent(cveId)}">${escapeHtml(cveId)}</a>
+              ${/^CVE-\d{4}-\d{4,7}$/.test(cveId) ? `<a class="kev-cve" href="/cve/?id=${encodeURIComponent(cveId)}">${escapeHtml(cveId)}</a>` : `<strong class="mono">${escapeHtml(cveId)}</strong>`}
               <span class="badge badge-accent">${escapeHtml(info?.reason || "Verified")}</span>
-              ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
             </div>
-            ${info?.title ? `<div class="metric-dim" style="font-size:0.78rem; margin-top:0.2rem;">${escapeHtml(info.title)}</div>` : ""}
+            ${info?.title ? `<div class="metric-dim" style="font-size:0.76rem; margin-top:0.15rem;">${escapeHtml(info.title)}</div>` : ""}
           </div>
           <button type="button" class="mini-tab" data-restore-cve="${escapeHtml(cveId)}">↩ Restore</button>
         </div>
@@ -2120,6 +2336,15 @@
     if (vClose) vClose.addEventListener("click", closeVerifiedModal);
     verifiedModal.addEventListener("click", (e) => { if (e.target === verifiedModal) closeVerifiedModal(); });
 
+    document.querySelectorAll("[data-silence-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-silence-cat]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeSilenceCat = btn.dataset.silenceCat || "live";
+        renderCategoryVendorChips();
+      });
+    });
+
     const vAddBtn = document.getElementById("verified-add-btn");
     const vAddInput = document.getElementById("verified-add-input");
     const vAddKind = document.getElementById("verified-add-kind");
@@ -2142,21 +2367,10 @@
     if (vAddBtn) vAddBtn.addEventListener("click", handleAddExclusion);
     if (vAddInput) vAddInput.addEventListener("keydown", (e) => { if (e.key === "Enter") handleAddExclusion(); });
 
-    document.querySelectorAll("[data-quick-hide-vendor]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const label = btn.dataset.quickHideVendor;
-        const k = normSlug(label);
-        const cur = getHiddenVendors();
-        if (cur[k]) delete cur[k];
-        else cur[k] = { label, reason: "Vendor not in our environment", at: new Date().toISOString() };
-        saveHiddenVendors(cur);
-        refreshAllSuppressions();
-      });
-    });
-
     const vRestoreAll = document.getElementById("verified-restore-all");
     if (vRestoreAll) {
       vRestoreAll.addEventListener("click", () => {
+        saveSilencePacks({});
         saveVerifiedCves({});
         saveHiddenVendors({});
         saveHiddenProducts({});
@@ -2166,11 +2380,11 @@
     const vExport = document.getElementById("verified-export");
     if (vExport) {
       vExport.addEventListener("click", () => {
-        const payload = { cves: getVerifiedCves(), vendors: getHiddenVendors(), products: getHiddenProducts() };
+        const payload = { packs: getSilencePacks(), cves: getVerifiedCves(), vendors: getHiddenVendors(), products: getHiddenProducts() };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = "secnotes-exclusions.json";
+        a.download = "secnotes-team-noise-profile.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       });
@@ -2185,12 +2399,17 @@
         try {
           const parsed = JSON.parse(await file.text());
           if (parsed && typeof parsed === "object") {
+            if (parsed.packs && typeof parsed.packs === "object") {
+              const curPk = getSilencePacks();
+              Object.entries(parsed.packs).forEach(([k, v]) => { if (v) curPk[k] = true; });
+              saveSilencePacks(curPk);
+            }
             const cvesSrc = parsed.cves && typeof parsed.cves === "object" ? parsed.cves : parsed;
             const curC = getVerifiedCves();
             Object.entries(cvesSrc).forEach(([k, v]) => {
-              if (/^CVE-\d{4}-\d{4,7}$/i.test(k) && v && typeof v === "object") {
+              if (/^(CVE-\d{4}-\d{4,7}|GHSA-|EUVD-|NCSC-|ZDI-|CISA|CERT-)/i.test(k) && v && typeof v === "object") {
                 curC[k.toUpperCase()] = {
-                  reason: String(v.reason || "Imported Verified").slice(0, 80),
+                  reason: String(v.reason || "Imported").slice(0, 80),
                   title: String(v.title || "").slice(0, 120),
                   at: String(v.at || new Date().toISOString())
                 };

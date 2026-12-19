@@ -8,12 +8,38 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 NOW_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 CUTOFF_48H="$(date -u -d '2 days ago' +"%Y-%m-%d" 2>/dev/null || date -u -v-2d +"%Y-%m-%d")"
+CUTOFF_30D="$(date -u -d '30 days ago' +"%Y-%m-%d" 2>/dev/null || date -u -v-30d +"%Y-%m-%d")"
+CUTOFF_30D_ISO="${CUTOFF_30D}T00:00:00Z"
 NVD_RECENT_START="$(date -u -d '4 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-4d +"%Y-%m-%dT00:00:00.000")"
 NVD_MOD_START="$(date -u -d '3 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-3d +"%Y-%m-%dT00:00:00.000")"
 NVD_START="$(date -u -d '14 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-14d +"%Y-%m-%dT00:00:00.000")"
 NVD_END="$(date -u +"%Y-%m-%dT%H:%M:%S.000")"
 EUVD_START="$(date -u -d '14 days ago' +"%Y-%m-%d" 2>/dev/null || date -u -v-14d +"%Y-%m-%d")"
 DATE_14D_ISO="$(date -u -d '14 days ago' +"%Y-%m-%dT00:00:00Z" 2>/dev/null || date -u -v-14d +"%Y-%m-%dT00:00:00Z")"
+
+# Shared jq helper to normalize ENISA EUVD human-readable timestamps ("Apr 16, 2025, 7:00:16 AM") into strict UTC ISO-8601
+JQ_PARSE_EUVD_DATE='
+def parse_euvd_date:
+  (. // "") | tostring | gsub("^\\s+|\\s+$"; "")
+  | if test("^[0-9]{4}-[0-9]{2}-[0-9]{2}") then
+      if test("T[0-9]{2}:[0-9]{2}") then
+        (if test("(Z|[+-][0-9]{2}:[0-9]{2})$") then . else . + "Z" end)
+      else .[0:10] + "T12:00:00Z" end
+    elif test("^[A-Za-z]{3}\\s+[0-9]{1,2},\\s+[0-9]{4}") then
+      (capture("^(?<mon>[A-Za-z]{3})\\s+(?<day>[0-9]{1,2}),\\s+(?<yr>[0-9]{4})(?:,\\s+(?<hr>[0-9]{1,2}):(?<min>[0-9]{2}):(?<sec>[0-9]{2})\\s+(?<ampm>AM|PM))?")) as $m
+      | ({"Jan":"01","Feb":"02","Mar":"03","Apr":"04","May":"05","Jun":"06","Jul":"07","Aug":"08","Sep":"09","Oct":"10","Nov":"11","Dec":"12"}[$m.mon] // "01") as $mm
+      | (if ($m.day | length) == 1 then "0" + $m.day else $m.day end) as $dd
+      | (
+          if $m.hr == null then "12:00:00"
+          else
+            (($m.hr | tonumber) as $h
+             | (if $m.ampm == "PM" and $h < 12 then $h + 12 elif $m.ampm == "AM" and $h == 12 then 0 else $h end) as $h24
+             | ((if $h24 < 10 then "0" + ($h24|tostring) else ($h24|tostring) end) + ":" + $m.min + ":" + $m.sec))
+          end
+        ) as $tm
+      | ($m.yr + "-" + $mm + "-" + $dd + "T" + $tm + "Z")
+    else "" end;
+'
 
 # ============================================================================
 # 1. Multi-Source KEV Catalog (CISA KEV + ENISA EUVD Exploited + Optional VulnCheck)
@@ -66,13 +92,12 @@ if [ "$KEV_FETCHED" = true ]; then
   ' "$TMP_DIR/kev_raw.json" >> "$KEV_NDJSON" 2>/dev/null || true
 fi
 
-# 1b. ENISA EU Vulnerability Database (EUVD) — Official EU Exploited Vulnerabilities (No API key needed)
-EUVD_EXP_COUNT=0
+# 1b. ENISA EU Vulnerability Database (EUVD) — Official EU Exploited Vulnerabilities (last 30d only!)
 for euvd_exp_url in \
-  "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=40" \
+  "https://euvdservices.enisa.europa.eu/api/search?exploited=true&fromDate=${CUTOFF_30D}&size=40" \
   "https://euvdservices.enisa.europa.eu/api/exploitedvulnerabilities"; do
   if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/json" "$euvd_exp_url" -o "$TMP_DIR/euvd_exp_raw.json" 2>/dev/null; then
-    jq -c --arg cutoff "$CUTOFF_48H" '
+    jq -c --arg cutoff "$CUTOFF_48H" --arg cutoff30 "$CUTOFF_30D" "${JQ_PARSE_EUVD_DATE}"'
       (if type == "array" then . elif (.items | type) == "array" then .items else [] end)
       | .[]
       | (
@@ -85,7 +110,9 @@ for euvd_exp_url in \
           // ""
         ) as $id
       | select($id != "")
-      | ((.datePublished // .dateUpdated // "") | tostring | .[0:10]) as $dt
+      | ((.datePublished | parse_euvd_date) as $pIso | (if $pIso != "" then $pIso else (.dateUpdated | parse_euvd_date) end)) as $iso
+      | ($iso[0:10]) as $dt
+      | select($dt != "" and $dt >= $cutoff30)
       | ((.enisaIdVendor // [])[0].vendor.name // .assigner // "") as $vend
       | ((.enisaIdProduct // [])[0].product.name // "") as $prod
       | {
@@ -106,7 +133,6 @@ for euvd_exp_url in \
           priorityRank: 2
         }
     ' "$TMP_DIR/euvd_exp_raw.json" >> "$KEV_NDJSON" 2>/dev/null || true
-    EUVD_EXP_COUNT="$(wc -l < "$KEV_NDJSON" | tr -d ' ')"
     break
   fi
 done
@@ -272,7 +298,7 @@ for euvd_crit_url in \
   "https://euvdservices.enisa.europa.eu/api/search?fromScore=9.0&toScore=10&fromDate=${EUVD_START}&size=100" \
   "https://euvdservices.enisa.europa.eu/api/criticalvulnerabilities"; do
   if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/json" "$euvd_crit_url" -o "$TMP_DIR/euvd_crit.json" 2>/dev/null; then
-    jq -c '
+    jq -c "${JQ_PARSE_EUVD_DATE}"'
       (if type == "array" then . elif (.items | type) == "array" then .items else [] end)
       | .[]
       | ((.baseScore // 0) | tonumber? // 0) as $score
@@ -287,8 +313,8 @@ for euvd_crit_url in \
           // ""
         ) as $id
       | select($id != "")
-      | ((.datePublished // .dateUpdated // "") | tostring) as $rawPub
-      | ($rawPub | if (. != "" and (test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T") and (test("(Z|[+-][0-9]{2}:[0-9]{2})$") | not))) then . + "Z" elif test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") then . + "T12:00:00Z" else . end) as $pub
+      | ((.datePublished | parse_euvd_date) as $pIso | (if $pIso != "" then $pIso else (.dateUpdated | parse_euvd_date) end)) as $pub
+      | select($pub != "")
       | {
           cveID: $id,
           cvssScore: $score,
@@ -408,18 +434,19 @@ if [ -s "$CRIT_NDJSON" ]; then
       )
     | sort_by([.publishedAt, .cvssScore, .cveID])
     | reverse
-    | .[0:80]
+    | .[0:120]
     | {
         fetchedAt: $fetched,
         minCvss: 9.0,
         count: length,
         count98: (map(select(.cvssScore >= 9.8)) | length),
         count95: (map(select(.cvssScore >= 9.5)) | length),
+        count90to94: (map(select(.cvssScore >= 9.0 and .cvssScore < 9.5)) | length),
         sources: ([.[].sources[]] | unique),
         cves: .
       }
   ' "$CRIT_NDJSON" > "$DATA_DIR/critical_cves.json"
-  echo "[+] Saved $(jq '.count' "$DATA_DIR/critical_cves.json") CVSS >= 9.0 vulns ($(jq '.count98' "$DATA_DIR/critical_cves.json") are 9.8+, sources: $(jq -r '.sources | join(", ")' "$DATA_DIR/critical_cves.json")) to $DATA_DIR/critical_cves.json"
+  echo "[+] Saved $(jq '.count' "$DATA_DIR/critical_cves.json") CVSS >= 9.0 vulns ($(jq '.count98' "$DATA_DIR/critical_cves.json") are 9.8+, $(jq '.count90to94' "$DATA_DIR/critical_cves.json") are 9.0-9.4; sources: $(jq -r '.sources | join(", ")' "$DATA_DIR/critical_cves.json")) to $DATA_DIR/critical_cves.json"
 else
   echo "[!] Warning: Failed to fetch CVSS >= 9.0 vulns; keeping existing data if present."
   [ -f "$DATA_DIR/critical_cves.json" ] || echo '{"fetchedAt":"","minCvss":9.0,"count":0,"count98":0,"count95":0,"sources":[],"cves":[]}' > "$DATA_DIR/critical_cves.json"
@@ -701,10 +728,11 @@ parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 8 >>
 parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 6 >> "$NCSC_NDJSON" || true
 
 if [ -s "$NCSC_NDJSON" ]; then
-  # Deduplicate advisories by URL and skip advisories whose CVE ID is already listed in our top KEV feed
-  jq -s --arg fetched "$NOW_UTC" --slurpfile kevFile "$DATA_DIR/kev.json" '
+  # Deduplicate advisories by URL, enforce 30-day recency window (no 4+ month old alerts), and skip CVEs already in top KEV
+  jq -s --arg fetched "$NOW_UTC" --arg cutoff30 "$CUTOFF_30D_ISO" --slurpfile kevFile "$DATA_DIR/kev.json" '
     ([$kevFile[0].vulnerabilities[]?.cveID | select(. != null and . != "")]) as $topKevIds
     | unique_by(.url)
+    | map(select((.publishedAt // "") == "" or (.publishedAt >= $cutoff30)))
     | map(select((.cveID // "") as $cid | $cid == "" or (($topKevIds | index($cid)) == null)))
     | sort_by(.publishedAt)
     | reverse

@@ -60,7 +60,7 @@ params:
   tagline: "Security feeds, technical guides, Defender/Sentinel KQL hunting queries, and homelab builds."
   repoURL: "https://github.com/adster283/adster283.github.io"
   kevLimitHome: 25
-  critCveLimitHome: 60
+  critCveLimitHome: 100
   newsLimitHome: 12
   breachLimitHome: 10
   # Fallback URL of your deployed Cloudflare Worker (see workers/cve-ioc-proxy/worker.js).

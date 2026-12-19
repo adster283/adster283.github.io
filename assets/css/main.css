@@ -5147,3 +5147,123 @@ a.ie-ioc-row:hover {
   max-height: 240px;
   overflow-y: auto;
 }
+
+/* ============================================================================
+   Quick Card Silence Button, Undo Bar & Feed Hygiene Silence Packs Studio
+   ============================================================================ */
+.radar-date-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+.card-silence-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 0.08rem 0.28rem;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: var(--text-muted);
+  opacity: 0.48;
+  cursor: pointer;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.radar-item:hover .card-silence-btn,
+.card-silence-btn:focus-visible {
+  opacity: 0.95;
+}
+.card-silence-btn:hover {
+  border-color: var(--border-bright);
+  background: var(--bg-subtle);
+}
+
+.silence-studio-dialog {
+  max-width: 740px;
+}
+.silence-studio-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.silence-section {
+  padding: 0.8rem 1.15rem;
+  border-bottom: 1px solid var(--border);
+}
+.silence-section:last-child {
+  border-bottom: none;
+}
+.silence-sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  flex-wrap: wrap;
+}
+.silence-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+@media (max-width: 640px) {
+  .silence-packs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.silence-pack-card {
+  text-align: left;
+  padding: 0.65rem 0.78rem;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.silence-pack-card:hover {
+  border-color: var(--accent);
+}
+.silence-pack-card.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-subtle));
+}
+.silence-pack-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  margin-bottom: 0.25rem;
+}
+.silence-pack-desc {
+  font-size: 0.73rem;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+.verified-list-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.silence-undo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 1.15rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  max-width: calc(100vw - 1.5rem);
+  border-radius: 10px;
+  background: var(--bg-elevated, var(--bg));
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  z-index: 960;
+  flex-wrap: wrap;
+}

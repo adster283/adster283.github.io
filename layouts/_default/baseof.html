@@ -184,52 +184,71 @@
     </div>
   </div>
 
-  <!-- Verified / Suppressed CVEs, Vendors & Products Archive Modal -->
-  <div id="verified-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Verified and hidden CVEs, vendors and products">
-    <div class="search-dialog hunt-picker-dialog">
-      <div class="hunt-picker-head">
+  <!-- Feed Hygiene Studio: 1-Click Silence Packs + Vendor / Product / CVE Exclusions Modal -->
+  <div id="verified-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Feed silence packs and exclusions">
+    <div class="search-dialog silence-studio-dialog">
+      <div class="hunt-picker-head" style="padding:0.95rem 1.15rem 0.7rem; margin-bottom:0; border-bottom:1px solid var(--border); flex-shrink:0;">
         <div>
-          <span class="badge badge-accent">✓ NOT VULNERABLE / ENVIRONMENT EXCLUSIONS</span>
-          <h3 class="hunt-picker-title">Hidden CVEs, Vendors &amp; Products</h3>
-          <p class="hunt-picker-sub">Filter out vendors or products you don't run (e.g. Cisco, Oracle, WordPress) and specific verified CVEs. Stored locally in browser cache only; everything remains 100% searchable via <kbd>⌘K</kbd>.</p>
+          <span class="badge badge-accent">🎛 FEED HYGIENE · SILENCE PACKS &amp; EXCLUSIONS</span>
+          <h3 class="hunt-picker-title">Clean Up Your Live Threat Radar</h3>
+          <p class="hunt-picker-sub">Toggle 1-click noise-reduction packs or click vendors you don't run to hide them from your dashboard. Everything stays 100% searchable via <kbd>⌘K</kbd> and can be exported to share with your team.</p>
         </div>
         <button type="button" id="verified-close" class="icon-btn" aria-label="Close">×</button>
       </div>
-      <div class="verified-add-bar">
-        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
-          <select id="verified-add-kind" class="tool-select" style="width:auto; padding:0.32rem 0.55rem; font-size:0.78rem;">
-            <option value="vendor">Hide Vendor</option>
-            <option value="product">Hide Product</option>
-          </select>
-          <input type="text" id="verified-add-input" class="tool-input mono" style="flex:1; min-width:170px; padding:0.32rem 0.6rem; font-size:0.78rem;" placeholder="e.g. Cisco, Oracle, WordPress, Adobe..." autocomplete="off">
-          <button type="button" id="verified-add-btn" class="btn-solid" style="padding:0.32rem 0.72rem; font-size:0.76rem;">+ Hide from Radar</button>
+
+      <div class="silence-studio-scroll">
+        <!-- 1. One-Click Noise Silence Packs -->
+        <div class="silence-section">
+          <div class="silence-sec-head">
+            <span class="mono verified-group-head" style="margin:0;">⚡ 1-Click Noise Silence Packs (Uncommon / High-Noise Apps)</span>
+            <span class="metric-dim mono" style="font-size:0.7rem;">Click to toggle on/off</span>
+          </div>
+          <div id="silence-packs-grid" class="silence-packs-grid"></div>
         </div>
-        <div class="cve-quick-chips" style="margin-top:0.5rem;" id="verified-quick-vendors">
-          <span class="metric-dim mono" style="font-size:0.72rem;">Quick Hide Vendor:</span>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Cisco">Cisco</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Fortinet">Fortinet</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Palo Alto">Palo Alto</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Ivanti">Ivanti</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Citrix">Citrix</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="VMware">VMware</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Oracle">Oracle</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Adobe">Adobe</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Apple">Apple</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="Atlassian">Atlassian</button>
-          <button type="button" class="mini-tab" data-quick-hide-vendor="WordPress">WordPress</button>
+
+        <!-- 2. Categorized Vendor Quick-Blocklist -->
+        <div class="silence-section">
+          <div class="silence-sec-head">
+            <span class="mono verified-group-head" style="margin:0;">🏢 Silence Specific Vendors / Products (Not in your stack)</span>
+          </div>
+          <div class="mini-tabs" id="silence-cat-tabs" role="group" aria-label="Vendor categories" style="margin-bottom:0.55rem;">
+            <button type="button" class="mini-tab active" data-silence-cat="live">📊 Seen Today</button>
+            <button type="button" class="mini-tab" data-silence-cat="net">Net &amp; Edge</button>
+            <button type="button" class="mini-tab" data-silence-cat="infra">Servers &amp; Virt</button>
+            <button type="button" class="mini-tab" data-silence-cat="apps">Enterprise Apps</button>
+            <button type="button" class="mini-tab" data-silence-cat="cloud">Cloud &amp; DB</button>
+          </div>
+          <div id="silence-cat-chips" class="cve-quick-chips" style="margin-bottom:0.65rem;"></div>
+
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <select id="verified-add-kind" class="tool-select" style="width:auto; padding:0.32rem 0.55rem; font-size:0.78rem;">
+              <option value="vendor">Hide Vendor</option>
+              <option value="product">Hide Product</option>
+            </select>
+            <input type="text" id="verified-add-input" class="tool-input mono" style="flex:1; min-width:170px; padding:0.32rem 0.6rem; font-size:0.78rem;" placeholder="Type any custom vendor or product (e.g. Cisco, Oracle, WordPress)..." autocomplete="off">
+            <button type="button" id="verified-add-btn" class="btn-solid" style="padding:0.32rem 0.72rem; font-size:0.76rem;">+ Silence</button>
+          </div>
+        </div>
+
+        <!-- 3. Active Exclusions List -->
+        <div class="silence-section">
+          <div id="verified-list" class="verified-list-inner"></div>
         </div>
       </div>
-      <div id="verified-list" class="verified-list"></div>
+
       <div class="verified-modal-footer">
         <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
-          <button type="button" id="verified-export" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↓ Export JSON</button>
+          <button type="button" id="verified-export" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;" title="Export your team's silence packs & exclusions to share">↓ Export Team Profile</button>
           <button type="button" id="verified-import-btn" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↑ Import JSON</button>
           <input type="file" id="verified-import-file" accept=".json,application/json" class="is-hidden">
         </div>
-        <button type="button" id="verified-restore-all" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↩ Restore All</button>
+        <button type="button" id="verified-restore-all" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↩ Reset All</button>
       </div>
     </div>
   </div>
+
+  <!-- Quick Undo Bar after 1-click homepage card silence -->
+  <div id="silence-undo-bar" class="silence-undo-bar is-hidden" role="status" aria-live="polite"></div>
 
   <!-- Non-Blocking New CVE (<1h) Toast Notification -->
   <div id="new-cve-toast" class="new-cve-toast is-hidden" role="status" aria-live="polite"></div>
