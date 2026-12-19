@@ -8,14 +8,26 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 NOW_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 CUTOFF_48H="$(date -u -d '2 days ago' +"%Y-%m-%d" 2>/dev/null || date -u -v-2d +"%Y-%m-%d")"
+NVD_RECENT_START="$(date -u -d '4 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-4d +"%Y-%m-%dT00:00:00.000")"
+NVD_MOD_START="$(date -u -d '3 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-3d +"%Y-%m-%dT00:00:00.000")"
 NVD_START="$(date -u -d '14 days ago' +"%Y-%m-%dT00:00:00.000" 2>/dev/null || date -u -v-14d +"%Y-%m-%dT00:00:00.000")"
 NVD_END="$(date -u +"%Y-%m-%dT%H:%M:%S.000")"
+EUVD_START="$(date -u -d '14 days ago' +"%Y-%m-%d" 2>/dev/null || date -u -v-14d +"%Y-%m-%d")"
+DATE_14D_ISO="$(date -u -d '14 days ago' +"%Y-%m-%dT00:00:00Z" 2>/dev/null || date -u -v-14d +"%Y-%m-%dT00:00:00Z")"
 
 # ============================================================================
-# 1. CISA KEV Catalog (with 48-hour freshness tagging)
+# 1. Multi-Source KEV Catalog (CISA KEV + ENISA EUVD Exploited + Optional VulnCheck)
+#    Deduplicated cleanly by CVE ID (or EUVD ID for non-CVE exploited vulns)
 # ============================================================================
-echo "[*] Fetching CISA KEV catalog (48h cutoff: $CUTOFF_48H)..."
+echo "[*] Fetching Multi-Source KEV feeds (CISA KEV + ENISA EUVD Exploited, 48h cutoff: $CUTOFF_48H)..."
+KEV_NDJSON="$TMP_DIR/kev_merged.ndjson"
+: > "$KEV_NDJSON"
+CISA_CATALOG_VER=""
+CISA_DATE_RELEASED=""
+CISA_TOTAL_COUNT=0
 KEV_FETCHED=false
+
+# 1a. CISA KEV (Primary US Federal Exploited Catalog)
 for kev_url in \
   "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" \
   "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"; do
@@ -26,60 +38,178 @@ for kev_url in \
 done
 
 if [ "$KEV_FETCHED" = true ]; then
-  jq --arg fetched "$NOW_UTC" --arg cutoff "$CUTOFF_48H" '
-    (.vulnerabilities | sort_by(.dateAdded) | reverse) as $sorted
-    | ($sorted | map(select(.dateAdded >= $cutoff)) | length) as $freshCount
+  CISA_CATALOG_VER="$(jq -r '.catalogVersion // ""' "$TMP_DIR/kev_raw.json" 2>/dev/null || echo "")"
+  CISA_DATE_RELEASED="$(jq -r '.dateReleased // ""' "$TMP_DIR/kev_raw.json" 2>/dev/null || echo "")"
+  CISA_TOTAL_COUNT="$(jq -r '.count // (.vulnerabilities | length) // 0' "$TMP_DIR/kev_raw.json" 2>/dev/null || echo 0)"
+  jq -c --arg cutoff "$CUTOFF_48H" '
+    (.vulnerabilities // [])
+    | sort_by(.dateAdded) | reverse
+    | .[0:60]
+    | .[]
     | {
-        catalogVersion: .catalogVersion,
-        dateReleased: .dateReleased,
-        totalCount: .count,
+        cveID: .cveID,
+        euvdID: "",
+        kevSources: ["CISA KEV"],
+        vendorProject: (.vendorProject // ""),
+        product: (.product // ""),
+        vulnerabilityName: (.vulnerabilityName // ""),
+        dateAdded: (.dateAdded // ""),
+        dueDate: (.dueDate // ""),
+        isFresh48h: ((.dateAdded // "") >= $cutoff),
+        shortDescription: (.shortDescription // ""),
+        requiredAction: (.requiredAction // ""),
+        knownRansomwareCampaignUse: (.knownRansomwareCampaignUse // "Unknown"),
+        cwes: (.cwes // []),
+        url: ("https://nvd.nist.gov/vuln/detail/" + .cveID),
+        priorityRank: 1
+      }
+  ' "$TMP_DIR/kev_raw.json" >> "$KEV_NDJSON" 2>/dev/null || true
+fi
+
+# 1b. ENISA EU Vulnerability Database (EUVD) — Official EU Exploited Vulnerabilities (No API key needed)
+EUVD_EXP_COUNT=0
+for euvd_exp_url in \
+  "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=40" \
+  "https://euvdservices.enisa.europa.eu/api/exploitedvulnerabilities"; do
+  if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/json" "$euvd_exp_url" -o "$TMP_DIR/euvd_exp_raw.json" 2>/dev/null; then
+    jq -c --arg cutoff "$CUTOFF_48H" '
+      (if type == "array" then . elif (.items | type) == "array" then .items else [] end)
+      | .[]
+      | (
+          .cveId
+          // (
+            ((.aliases // "") | if type == "array" then join("\n") else tostring end)
+            | capture("(?<c>CVE-[0-9]{4}-[0-9]{4,7})")?.c
+          )
+          // .id
+          // ""
+        ) as $id
+      | select($id != "")
+      | ((.dateUpdated // .datePublished // "") | tostring | .[0:10]) as $dt
+      | ((.enisaIdVendor // [])[0].vendor.name // .assigner // "") as $vend
+      | ((.enisaIdProduct // [])[0].product.name // "") as $prod
+      | {
+          cveID: $id,
+          euvdID: (.id // ""),
+          kevSources: ["ENISA EUVD"],
+          vendorProject: $vend,
+          product: $prod,
+          vulnerabilityName: (if $prod != "" then ($vend + " " + $prod + " Exploited Vulnerability") else ("ENISA Exploited: " + $id) end),
+          dateAdded: $dt,
+          dueDate: "",
+          isFresh48h: ($dt >= $cutoff),
+          shortDescription: (.description // ""),
+          requiredAction: "Apply vendor mitigations or patches immediately (flagged actively exploited by ENISA EUVD).",
+          knownRansomwareCampaignUse: "Unknown",
+          cwes: [],
+          url: (if ($id | startswith("CVE-")) then ("https://nvd.nist.gov/vuln/detail/" + $id) else ("https://euvd.enisa.europa.eu/vulnerability/" + (.id // $id)) end),
+          priorityRank: 2
+        }
+    ' "$TMP_DIR/euvd_exp_raw.json" >> "$KEV_NDJSON" 2>/dev/null || true
+    EUVD_EXP_COUNT="$(wc -l < "$KEV_NDJSON" | tr -d ' ')"
+    break
+  fi
+done
+
+# 1c. Optional VulnCheck Community KEV (auto-enabled if VULNCHECK_API_KEY secret is set)
+if [ -n "${VULNCHECK_API_KEY:-}" ]; then
+  if curl -fsSL --max-time 20 -H "Authorization: Bearer ${VULNCHECK_API_KEY}" -H "Accept: application/json" \
+      "https://api.vulncheck.com/v3/index/vulncheck-kev?limit=40" -o "$TMP_DIR/vc_kev_raw.json" 2>/dev/null; then
+    jq -c --arg cutoff "$CUTOFF_48H" '
+      (.data // [])[]
+      | ((.cve // [])[0] // "") as $id
+      | select($id != "" and ($id | startswith("CVE-")))
+      | ((.date_added // "")[0:10]) as $dt
+      | {
+          cveID: $id,
+          euvdID: "",
+          kevSources: ["VulnCheck KEV"],
+          vendorProject: (.vendorProject // ""),
+          product: (.product // ""),
+          vulnerabilityName: (.vulnerabilityName // ("VulnCheck Exploited: " + $id)),
+          dateAdded: $dt,
+          dueDate: (.dueDate // ""),
+          isFresh48h: ($dt >= $cutoff),
+          shortDescription: (.shortDescription // ""),
+          requiredAction: (.required_action // "Apply vendor security update immediately (flagged exploited by VulnCheck KEV)."),
+          knownRansomwareCampaignUse: (.knownRansomwareCampaignUse // "Unknown"),
+          cwes: (.cwes // []),
+          url: ("https://nvd.nist.gov/vuln/detail/" + $id),
+          priorityRank: 2
+        }
+    ' "$TMP_DIR/vc_kev_raw.json" >> "$KEV_NDJSON" 2>/dev/null || true
+  fi
+fi
+
+if [ -s "$KEV_NDJSON" ]; then
+  jq -s \
+    --arg fetched "$NOW_UTC" \
+    --arg cutoff "$CUTOFF_48H" \
+    --arg ver "$CISA_CATALOG_VER" \
+    --arg rel "$CISA_DATE_RELEASED" \
+    --argjson total "${CISA_TOTAL_COUNT:-0}" '
+    group_by(.cveID)
+    | map(
+        sort_by(.priorityRank) as $g
+        | ($g[0]) as $primary
+        | {
+            cveID: $primary.cveID,
+            euvdID: ([$g[].euvdID | select(. != "")] | .[0] // ""),
+            kevSources: ([$g[].kevSources[]] | unique),
+            vendorProject: ([$g[].vendorProject | select(. != "" and . != "n/a")] | .[0] // ""),
+            product: ([$g[].product | select(. != "" and . != "n/a")] | .[0] // ""),
+            vulnerabilityName: ([$g[].vulnerabilityName | select(. != "")] | .[0] // $primary.cveID),
+            dateAdded: ([$g[].dateAdded | select(. != "")] | max // ""),
+            dueDate: ([$g[].dueDate | select(. != "")] | .[0] // ""),
+            isFresh48h: (any($g[]; .isFresh48h == true)),
+            shortDescription: ([$g[].shortDescription | select(. != "")] | max_by(length) // ""),
+            requiredAction: ([$g[].requiredAction | select(. != "")] | .[0] // ""),
+            knownRansomwareCampaignUse: (if any($g[]; .knownRansomwareCampaignUse == "Known") then "Known" else "Unknown" end),
+            cwes: ([$g[].cwes[]] | unique),
+            url: $primary.url
+          }
+      )
+    | sort_by([.dateAdded, (if (.kevSources | index("CISA KEV")) != null then 1 else 0 end), .cveID])
+    | reverse
+    | .[0:65]
+    | {
+        catalogVersion: $ver,
+        dateReleased: $rel,
+        totalCount: (if $total > 0 then $total else length end),
         fetchedAt: $fetched,
         cutoff48h: $cutoff,
-        fresh48hCount: $freshCount,
-        vulnerabilities: (
-          $sorted
-          | .[0:50]
-          | map({
-              cveID: .cveID,
-              vendorProject: .vendorProject,
-              product: .product,
-              vulnerabilityName: .vulnerabilityName,
-              dateAdded: .dateAdded,
-              dueDate: .dueDate,
-              isFresh48h: (.dateAdded >= $cutoff),
-              shortDescription: .shortDescription,
-              requiredAction: .requiredAction,
-              knownRansomwareCampaignUse: .knownRansomwareCampaignUse,
-              cwes: (.cwes // [])
-            })
-        )
+        fresh48hCount: (map(select(.isFresh48h == true)) | length),
+        sources: ([.[].kevSources[]] | unique),
+        vulnerabilities: .
       }
-  ' "$TMP_DIR/kev_raw.json" > "$DATA_DIR/kev.json"
-  echo "[+] Saved $(jq '.vulnerabilities | length' "$DATA_DIR/kev.json") KEV entries ($(jq '.fresh48hCount' "$DATA_DIR/kev.json") added in last 48h) to $DATA_DIR/kev.json"
+  ' "$KEV_NDJSON" > "$DATA_DIR/kev.json"
+  echo "[+] Saved $(jq '.vulnerabilities | length' "$DATA_DIR/kev.json") deduplicated KEV entries ($(jq '.fresh48hCount' "$DATA_DIR/kev.json") in last 48h; sources: $(jq -r '.sources | join(", ")' "$DATA_DIR/kev.json")) to $DATA_DIR/kev.json"
 else
-  echo "[!] Warning: Failed to fetch CISA KEV feed; keeping existing data if present."
-  [ -f "$DATA_DIR/kev.json" ] || echo '{"totalCount":0,"fetchedAt":"","cutoff48h":"","fresh48hCount":0,"vulnerabilities":[]}' > "$DATA_DIR/kev.json"
+  echo "[!] Warning: Failed to fetch KEV feeds; keeping existing data if present."
+  [ -f "$DATA_DIR/kev.json" ] || echo '{"totalCount":0,"fetchedAt":"","cutoff48h":"","fresh48hCount":0,"sources":[],"vulnerabilities":[]}' > "$DATA_DIR/kev.json"
 fi
 
-# Build a JSON array of all KEV CVE IDs for cross-referencing critical CVEs
-if [ "$KEV_FETCHED" = true ]; then
-  jq '[.vulnerabilities[].cveID]' "$TMP_DIR/kev_raw.json" > "$TMP_DIR/kev_ids.json"
-elif [ -f "$DATA_DIR/kev.json" ]; then
-  jq '[.vulnerabilities[].cveID]' "$DATA_DIR/kev.json" > "$TMP_DIR/kev_ids.json"
-else
-  echo '[]' > "$TMP_DIR/kev_ids.json"
-fi
+# Build combined array of ALL KEV CVE IDs (full CISA catalog + EUVD/VulnCheck merged entries) for cross-referencing
+{
+  if [ "$KEV_FETCHED" = true ]; then
+    jq -c '[.vulnerabilities[].cveID]' "$TMP_DIR/kev_raw.json" 2>/dev/null || echo '[]'
+  fi
+  if [ -f "$DATA_DIR/kev.json" ]; then
+    jq -c '[.vulnerabilities[].cveID]' "$DATA_DIR/kev.json" 2>/dev/null || echo '[]'
+  fi
+} | jq -s 'add | map(select(. != null and . != "")) | unique' > "$TMP_DIR/kev_ids.json" 2>/dev/null || echo '[]' > "$TMP_DIR/kev_ids.json"
 
 # ============================================================================
-# 2. High-Impact Critical CVEs (CVSS >= 9.5) — NVD API 2.0 + GitHub Advisories
+# 2. High-Impact Critical Vulnerabilities (CVSS >= 9.0)
+#    Multi-Source: NVD 2.0 (Recent 4d + LastMod 3d + 14d), ENISA EUVD (9.0+ v3/v4),
+#    CIRCL Vulnerability-Lookup (CNA-fast), and GitHub Advisories (incl. non-CVE GHSA)
 # ============================================================================
-echo "[*] Fetching latest Critical CVEs (CVSS >= 9.5)..."
+echo "[*] Fetching latest Critical Vulnerabilities (CVSS >= 9.0 across NVD, ENISA EUVD, CIRCL & GHSA)..."
 CRIT_NDJSON="$TMP_DIR/critical_cves.ndjson"
 : > "$CRIT_NDJSON"
 
-# Source A: NVD API 2.0 (last 14 days, CRITICAL severity)
-NVD_URL="https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=${NVD_START}&pubEndDate=${NVD_END}&cvssV3Severity=CRITICAL&resultsPerPage=100"
-if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" "$NVD_URL" -o "$TMP_DIR/nvd_raw.json" 2>/dev/null; then
+parse_nvd_critical() {
+  local raw_file="$1"
   jq -c '
     (.vulnerabilities // [])[]
     | .cve as $c
@@ -90,7 +220,7 @@ if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" "$NVD_URL" -o "$TMP_D
           ($c.metrics.cvssMetricV40[]?.cvssData.baseScore // 0)
         ] | max // 0
       ) as $score
-    | select($score >= 9.5)
+    | select($score >= 9.0)
     | {
         cveID: $c.id,
         cvssScore: $score,
@@ -113,15 +243,114 @@ if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" "$NVD_URL" -o "$TMP_D
         url: ("https://nvd.nist.gov/vuln/detail/" + $c.id),
         cwes: ([($c.weaknesses // [])[].description[]?.value] | map(select(startswith("CWE-"))) | unique)
       }
-  ' "$TMP_DIR/nvd_raw.json" >> "$CRIT_NDJSON" 2>/dev/null || true
+  ' "$raw_file" 2>/dev/null || true
+}
+
+# Source A1: NVD API 2.0 — Tight last-4-days window (resultsPerPage=2000 prevents oldest-first truncation!)
+if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" \
+    "https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=${NVD_RECENT_START}&pubEndDate=${NVD_END}&resultsPerPage=2000" \
+    -o "$TMP_DIR/nvd_recent.json" 2>/dev/null; then
+  parse_nvd_critical "$TMP_DIR/nvd_recent.json" >> "$CRIT_NDJSON"
 fi
 
-# Source B: GitHub Security Advisories API (real-time CVSS 9.5+ CVEs, also works in restricted envs)
+# Source A2: NVD API 2.0 — Recently modified/re-scored CRITICAL CVEs in last 3 days (catches Dell/vendor CVEs scored after initial reserve!)
+if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" \
+    "https://services.nvd.nist.gov/rest/json/cves/2.0?lastModStartDate=${NVD_MOD_START}&lastModEndDate=${NVD_END}&cvssV3Severity=CRITICAL&resultsPerPage=500" \
+    -o "$TMP_DIR/nvd_mod.json" 2>/dev/null; then
+  parse_nvd_critical "$TMP_DIR/nvd_mod.json" >> "$CRIT_NDJSON"
+fi
+
+# Source A3: NVD API 2.0 — Deeper 14-day window (resultsPerPage=500)
+if curl -fsSL --max-time 25 -A "secnotes-feed-fetcher/1.0" \
+    "https://services.nvd.nist.gov/rest/json/cves/2.0?pubStartDate=${NVD_START}&pubEndDate=${NVD_RECENT_START}&cvssV3Severity=CRITICAL&resultsPerPage=500" \
+    -o "$TMP_DIR/nvd_older.json" 2>/dev/null; then
+  parse_nvd_critical "$TMP_DIR/nvd_older.json" >> "$CRIT_NDJSON"
+fi
+
+# Source B: ENISA EUVD Critical Vulnerabilities (CVSS 9.0–10.0, covers CVSS v3 + v4 + fast CNA records like Dell/Broadcom/Cisco!)
+for euvd_crit_url in \
+  "https://euvdservices.enisa.europa.eu/api/search?fromScore=9.0&toScore=10&fromDate=${EUVD_START}&size=100" \
+  "https://euvdservices.enisa.europa.eu/api/criticalvulnerabilities"; do
+  if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/json" "$euvd_crit_url" -o "$TMP_DIR/euvd_crit.json" 2>/dev/null; then
+    jq -c '
+      (if type == "array" then . elif (.items | type) == "array" then .items else [] end)
+      | .[]
+      | ((.baseScore // 0) | tonumber? // 0) as $score
+      | select($score >= 9.0)
+      | (
+          .cveId
+          // (
+            ((.aliases // "") | if type == "array" then join("\n") else tostring end)
+            | capture("(?<c>CVE-[0-9]{4}-[0-9]{4,7})")?.c
+          )
+          // .id
+          // ""
+        ) as $id
+      | select($id != "")
+      | ((.datePublished // .dateUpdated // "") | tostring) as $rawPub
+      | ($rawPub | if (. != "" and (test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T") and (test("(Z|[+-][0-9]{2}:[0-9]{2})$") | not))) then . + "Z" elif test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") then . + "T12:00:00Z" else . end) as $pub
+      | {
+          cveID: $id,
+          cvssScore: $score,
+          cvssVector: (.baseScoreVector // .vectorString // ""),
+          publishedAt: $pub,
+          date: ($pub[0:10]),
+          vendor: ((.enisaIdVendor // [])[0].vendor.name // ""),
+          product: ((.enisaIdProduct // [])[0].product.name // ""),
+          summary: (.description // ""),
+          source: "ENISA EUVD",
+          url: (if ($id | startswith("CVE-")) then ("https://nvd.nist.gov/vuln/detail/" + $id) else ("https://euvd.enisa.europa.eu/vulnerability/" + (.id // $id)) end),
+          advisoryUrl: (if (.id // "") != "" then ("https://euvd.enisa.europa.eu/vulnerability/" + .id) else "" end),
+          cwes: []
+        }
+    ' "$TMP_DIR/euvd_crit.json" >> "$CRIT_NDJSON" 2>/dev/null || true
+    break
+  fi
+done
+
+# Source C: CIRCL Vulnerability-Lookup (fast CNA-direct stream for brand-new CVSS >= 9.0 CVEs)
+if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/json" "https://cve.circl.lu/api/last/100" -o "$TMP_DIR/circl_last.json" 2>/dev/null; then
+  jq -c '
+    (if type == "array" then . else [] end)[]
+    | (
+        .cveMetadata.cveId // .id // ""
+      ) as $id
+    | select($id != "" and ($id | startswith("CVE-")))
+    | (
+        [
+          (.cvss // 0 | tonumber? // 0),
+          (.containers.cna.metrics[]?.cvssV3_1.baseScore // 0),
+          (.containers.cna.metrics[]?.cvssV3_0.baseScore // 0),
+          (.containers.cna.metrics[]?.cvssV4_0.baseScore // 0),
+          (.containers.adp[]?.metrics[]?.cvssV3_1.baseScore // 0)
+        ] | max // 0
+      ) as $score
+    | select($score >= 9.0)
+    | ((.cveMetadata.datePublished // .Published // "") | tostring) as $rawPub
+    | ($rawPub | if (. != "" and (test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T") and (test("(Z|[+-][0-9]{2}:[0-9]{2})$") | not))) then . + "Z" else . end) as $pub
+    | {
+        cveID: $id,
+        cvssScore: $score,
+        cvssVector: (.containers.cna.metrics[0].cvssV3_1.vectorString // .containers.cna.metrics[0].cvssV4_0.vectorString // .["cvss-vector"] // ""),
+        publishedAt: $pub,
+        date: ($pub[0:10]),
+        vendor: (.containers.cna.affected[0].vendor // ""),
+        product: (.containers.cna.affected[0].product // ""),
+        summary: ((.containers.cna.descriptions // [] | map(select(.lang == "en" or (.lang // "" | startswith("en")))) | .[0].value) // .summary // ""),
+        source: "CIRCL CNA",
+        url: ("https://nvd.nist.gov/vuln/detail/" + $id),
+        cwes: []
+      }
+  ' "$TMP_DIR/circl_last.json" >> "$CRIT_NDJSON" 2>/dev/null || true
+fi
+
+# Source D: GitHub Security Advisories API (CVSS >= 9.0 — includes non-CVE GHSA criticals too!)
 GH_ADVISORY_URL="https://api.github.com/advisories?severity=critical&per_page=100"
 if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: application/vnd.github+json" "$GH_ADVISORY_URL" -o "$TMP_DIR/ghsa_raw.json" 2>/dev/null; then
   jq -c '
     .[]
-    | select(.cve_id != null and .cve_id != "")
+    | (if (.cve_id // "") != "" then .cve_id else (.ghsa_id // "") end) as $id
+    | select($id != "")
     | (
         [
           (.cvss.score // 0),
@@ -129,9 +358,9 @@ if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: applicati
           (.cvss_severities.cvss_v4.score // 0)
         ] | max // 0
       ) as $score
-    | select($score >= 9.5)
+    | select($score >= 9.0)
     | {
-        cveID: .cve_id,
+        cveID: $id,
         cvssScore: $score,
         cvssVector: (
           .cvss_severities.cvss_v3.vector_string
@@ -145,7 +374,7 @@ if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: applicati
         product: (.vulnerabilities[0].package.name // ""),
         summary: (.description // .summary // ""),
         source: "GHSA",
-        url: ("https://nvd.nist.gov/vuln/detail/" + .cve_id),
+        url: (if ($id | startswith("CVE-")) then ("https://nvd.nist.gov/vuln/detail/" + $id) else (.html_url // "") end),
         advisoryUrl: (.html_url // ""),
         cwes: ([(.cwes // [])[].cwe_id] | unique)
       }
@@ -153,25 +382,47 @@ if curl -fsSL --max-time 20 -A "secnotes-feed-fetcher/1.0" -H "Accept: applicati
 fi
 
 if [ -s "$CRIT_NDJSON" ]; then
-  jq -s --arg fetched "$NOW_UTC" --slurpfile kevIds "$TMP_DIR/kev_ids.json" '
+  jq -s --arg fetched "$NOW_UTC" --arg minDate "$DATE_14D_ISO" --slurpfile kevIds "$TMP_DIR/kev_ids.json" '
     ($kevIds[0] // []) as $kevs
+    | map(select((.publishedAt // "") == "" or (.publishedAt >= $minDate)))
     | group_by(.cveID)
-    | map(sort_by(.cvssScore) | reverse | .[0])
-    | map(. + { inKev: ((.cveID) as $id | ($kevs | index($id)) != null) })
+    | map(
+        sort_by([.cvssScore, (if (.vendor // "") != "" then 1 else 0 end), (.summary | length)]) | reverse as $g
+        | ($g[0]) as $best
+        | {
+            cveID: $best.cveID,
+            cvssScore: ([$g[].cvssScore] | max),
+            cvssVector: ([$g[].cvssVector | select(. != "")] | .[0] // ""),
+            publishedAt: ([$g[].publishedAt | select(. != "")] | max // ""),
+            date: ([$g[].date | select(. != "")] | max // ""),
+            vendor: ([$g[].vendor | select(. != "" and . != "n/a" and . != "unknown")] | .[0] // ""),
+            product: ([$g[].product | select(. != "" and . != "n/a" and . != "unknown")] | .[0] // ""),
+            summary: ([$g[].summary | select(. != "")] | max_by(length) // ""),
+            source: $best.source,
+            sources: ([$g[].source | select(. != "")] | unique),
+            url: $best.url,
+            advisoryUrl: ([$g[].advisoryUrl? | select(. != null and . != "")] | .[0] // ""),
+            cwes: ([$g[].cwes[]?] | unique),
+            inKev: (($best.cveID) as $id | ($kevs | index($id)) != null)
+          }
+      )
     | sort_by([.publishedAt, .cvssScore, .cveID])
     | reverse
-    | .[0:30]
+    | .[0:80]
     | {
         fetchedAt: $fetched,
-        minCvss: 9.5,
+        minCvss: 9.0,
         count: length,
+        count98: (map(select(.cvssScore >= 9.8)) | length),
+        count95: (map(select(.cvssScore >= 9.5)) | length),
+        sources: ([.[].sources[]] | unique),
         cves: .
       }
   ' "$CRIT_NDJSON" > "$DATA_DIR/critical_cves.json"
-  echo "[+] Saved $(jq '.count' "$DATA_DIR/critical_cves.json") CVSS >= 9.5 CVEs to $DATA_DIR/critical_cves.json"
+  echo "[+] Saved $(jq '.count' "$DATA_DIR/critical_cves.json") CVSS >= 9.0 vulns ($(jq '.count98' "$DATA_DIR/critical_cves.json") are 9.8+, sources: $(jq -r '.sources | join(", ")' "$DATA_DIR/critical_cves.json")) to $DATA_DIR/critical_cves.json"
 else
-  echo "[!] Warning: Failed to fetch CVSS >= 9.5 CVEs; keeping existing data if present."
-  [ -f "$DATA_DIR/critical_cves.json" ] || echo '{"fetchedAt":"","minCvss":9.5,"count":0,"cves":[]}' > "$DATA_DIR/critical_cves.json"
+  echo "[!] Warning: Failed to fetch CVSS >= 9.0 vulns; keeping existing data if present."
+  [ -f "$DATA_DIR/critical_cves.json" ] || echo '{"fetchedAt":"","minCvss":9.0,"count":0,"count98":0,"count95":0,"sources":[],"cves":[]}' > "$DATA_DIR/critical_cves.json"
 fi
 
 # ============================================================================
@@ -346,17 +597,18 @@ else
 fi
 
 # ============================================================================
-# 5. NCSC New Zealand Alerts (https://www.ncsc.govt.nz/alerts/)
+# 5. Multi-Source National & Zero-Day Advisories (NCSC NZ + CISA Adv + ZDI + CERT-FR)
+#    Catches non-CVE zero-days, vendor alerts & national emergency advisories!
 # ============================================================================
-echo "[*] Fetching NCSC NZ vulnerability alerts..."
+echo "[*] Fetching Multi-Source Advisories (NCSC NZ, CISA Advisories, Zero Day Initiative & CERT-FR)..."
 NCSC_NDJSON="$TMP_DIR/ncsc_nz.ndjson"
 : > "$NCSC_NDJSON"
 
+# 5a. NCSC New Zealand Alerts
 if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "https://www.ncsc.govt.nz/alerts/" -o "$TMP_DIR/ncsc_alerts.html" 2>/dev/null; then
-  # Extract alert links (/alerts/<slug>) and nearby titles/CVEs/dates cleanly
   tr '\r\n' '  ' < "$TMP_DIR/ncsc_alerts.html" \
     | grep -oE '<a[^>]+href="/alerts/[^"#?]+/"[^>]*>[^<]{8,220}</a>' \
-    | awk 'NR <= 15' \
+    | awk 'NR <= 10' \
     | while IFS= read -r anchor; do
         href="$(printf '%s' "$anchor" | sed -n 's/.*href="\([^"]*\)".*/\1/p')"
         title="$(printf '%s' "$anchor" | sed -n 's/.*>\([^<]*\)<\/a>.*/\1/p' | sed 's/&amp;/\&/g; s/&#039;/'"'"'/g; s/&quot;/"/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -366,6 +618,7 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
         slug="$(printf '%s' "$href" | sed 's|^/alerts/||; s|/$||')"
         jq -nc \
           --arg id "NCSC-NZ-${slug}" \
+          --arg src "NCSC NZ" \
           --arg title "$title" \
           --arg cveID "$cve_id" \
           --arg date "$(date -u +"%Y-%m-%d")" \
@@ -373,29 +626,99 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
           --arg url "https://www.ncsc.govt.nz${href}" \
           '{
             id: $id,
+            advisorySource: $src,
             title: $title,
             cveID: $cveID,
-            vendorProject: "NCSC NZ",
-            product: "New Zealand Advisory",
+            vendorProject: "",
+            product: "",
             date: $date,
             publishedAt: $pub,
             isFresh48h: true,
-            summary: ("NCSC NZ Alert: " + $title),
+            summary: ("NCSC NZ Advisory: " + $title),
             url: $url
           }'
       done >> "$NCSC_NDJSON" || true
 fi
 
+# Helper to pull advisory RSS feeds (ZDI, CISA Advisories, CERT-FR) into NCSC_NDJSON
+parse_advisory_rss() {
+  local src_label="$1"
+  local feed_url="$2"
+  local max_items="${3:-8}"
+  local xml_file="$TMP_DIR/adv_feed.xml"
+  if ! curl -fsSL --max-time 15 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "$feed_url" -o "$xml_file" 2>/dev/null; then
+    echo "[!] Warning: Advisory feed unreachable ($src_label)" >&2
+    return 0
+  fi
+  tr '\r\n' '  ' < "$xml_file" \
+    | sed 's/<item[^>]*>/\n<item>/g' \
+    | awk -v max="$max_items" '/^<item>/{if (++c <= max) print}' \
+    | while IFS= read -r item; do
+        title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/&#39;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*>\([^<]*\)<\/link>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        pubdate="$(printf '%s' "$item" | sed -n 's/.*<pubDate[^>]*>\([^<]*\)<\/pubDate>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        desc="$(printf '%s' "$item" | sed -n 's/.*<description[^>]*>\(.*\)<\/description>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/<[^>]*>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-240)"
+        [ -z "$title" ] && continue
+        [ -z "$link" ] && continue
+        cve_id="$(printf '%s %s %s' "$title" "$desc" "$link" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | head -n 1 || true)"
+        iso_date="$(date -u -d "$pubdate" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "$NOW_UTC")"
+        short_date="$(date -u -d "$pubdate" +"%Y-%m-%d" 2>/dev/null || date -u +"%Y-%m-%d")"
+        fresh="false"
+        if [ "$short_date" \> "$CUTOFF_48H" ] || [ "$short_date" = "$CUTOFF_48H" ]; then fresh="true"; fi
+        jq -nc \
+          --arg id "${src_label}-${short_date}-$(printf '%s' "$link" | cksum | awk '{print $1}')" \
+          --arg src "$src_label" \
+          --arg title "$title" \
+          --arg cveID "$cve_id" \
+          --arg date "$short_date" \
+          --arg pub "$iso_date" \
+          --argjson fresh "$fresh" \
+          --arg summary "${desc:-$title}" \
+          --arg url "$link" \
+          '{
+            id: $id,
+            advisorySource: $src,
+            title: $title,
+            cveID: $cveID,
+            vendorProject: "",
+            product: "",
+            date: $date,
+            publishedAt: $pub,
+            isFresh48h: $fresh,
+            summary: $summary,
+            url: $url
+          }'
+      done
+}
+
+# 5b. CISA Cybersecurity Advisories (includes non-CVE & ICS emergency advisories)
+parse_advisory_rss "CISA ADV" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 8 >> "$NCSC_NDJSON" || true
+
+# 5c. Zero Day Initiative (ZDI) — catches brand-new vendor zero-days & non-CVE critical bugs
+parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 8 >> "$NCSC_NDJSON" || true
+
+# 5d. CERT-FR Emergency Alerts (high-signal European CERT advisories)
+parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 6 >> "$NCSC_NDJSON" || true
+
 if [ -s "$NCSC_NDJSON" ]; then
-  jq -s --arg fetched "$NOW_UTC" '{
-    fetchedAt: $fetched,
-    source: "https://www.ncsc.govt.nz/alerts/",
-    alerts: (unique_by(.url) | .[0:12])
-  }' "$NCSC_NDJSON" > "$DATA_DIR/ncsc_nz.json"
-  echo "[+] Saved $(jq '.alerts | length' "$DATA_DIR/ncsc_nz.json") NCSC NZ alerts to $DATA_DIR/ncsc_nz.json"
+  # Deduplicate advisories by URL and skip advisories whose CVE ID is already listed in our top KEV feed
+  jq -s --arg fetched "$NOW_UTC" --slurpfile kevFile "$DATA_DIR/kev.json" '
+    ([$kevFile[0].vulnerabilities[]?.cveID | select(. != null and . != "")]) as $topKevIds
+    | unique_by(.url)
+    | map(select((.cveID // "") == "" or (($topKevIds | index(.cveID)) == null)))
+    | sort_by(.publishedAt)
+    | reverse
+    | .[0:24]
+    | {
+        fetchedAt: $fetched,
+        sources: ([.[].advisorySource] | unique),
+        alerts: .
+      }
+  ' "$NCSC_NDJSON" > "$DATA_DIR/ncsc_nz.json"
+  echo "[+] Saved $(jq '.alerts | length' "$DATA_DIR/ncsc_nz.json") deduplicated multi-source advisories ($(jq -r '.sources | join(", ")' "$DATA_DIR/ncsc_nz.json")) to $DATA_DIR/ncsc_nz.json"
 else
-  echo "[!] Warning: NCSC NZ alerts page unreachable here; keeping existing $DATA_DIR/ncsc_nz.json"
-  [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","source":"https://www.ncsc.govt.nz/alerts/","alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
+  echo "[!] Warning: Advisory feeds unreachable here; keeping existing $DATA_DIR/ncsc_nz.json"
+  [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","sources":[],"alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
 fi
 
 # ============================================================================

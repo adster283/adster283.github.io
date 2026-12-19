@@ -559,7 +559,7 @@
   const verifiedHiddenPill = document.getElementById("verified-hidden-pill");
 
   let activeKevMode = (document.querySelector("[data-kev-mode].active")?.dataset.kevMode) || "fresh";
-  let activeCvssMode = "all";
+  let activeCvssMode = (document.querySelector("[data-cvss-filter].active")?.dataset.cvssFilter) || "9.8";
   let hideBrowsers = false;
   let activeVendorFilter = "all"; // "all" | "cloud" | "<vendorKey>"
 
@@ -646,6 +646,7 @@
         const matchMode =
           activeCvssMode === "all" ||
           (activeCvssMode === "9.8" && score >= 9.8) ||
+          (activeCvssMode === "9.5" && score >= 9.5) ||
           (activeCvssMode === "kev" && inKev) ||
           (activeCvssMode === "infra" && isInfra) ||
           (activeCvssMode === "cloud" && isCloud);
@@ -757,7 +758,7 @@
         if (b.count !== a.count) return b.count - a.count;
         return a.label.localeCompare(b.label);
       })
-      .slice(0, 11);
+      .slice(0, 14);
 
     if (sortedVendors.length > 0) {
       const chips = [

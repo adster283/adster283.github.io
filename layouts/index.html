@@ -108,11 +108,11 @@
 <div class="status-bar">
   <div class="status-cmd">
     <span class="prompt">$</span>
-    <span>secnotes --radar=live --kev=48h --cvss=&gt;=9.5</span>
+    <span>secnotes --radar=live --kev=multi --cvss=&gt;=9.0</span>
   </div>
   <div class="status-metrics">
     <span><span class="status-dot status-dot-danger"></span>KEV (48h): <strong>{{ len $freshKevs }}</strong> <span class="metric-dim">/ {{ with $kev.totalCount }}{{ . }}{{ else }}—{{ end }}</span></span>
-    <span><span class="status-dot status-dot-warn"></span>CVSS 9.5+: <strong>{{ with $crit.count }}{{ . }}{{ else }}0{{ end }}</strong></span>
+    <span><span class="status-dot status-dot-warn"></span>CVSS 9.0+: <strong>{{ with $crit.count }}{{ . }}{{ else }}0{{ end }}</strong></span>
     <span>Templates: <strong>{{ len $templatePages }}</strong></span>
     <span>KQL Hunts: <strong>{{ len $huntingPages }}</strong></span>
     <span>Guides: <strong>{{ len $guideSections }}</strong> <span class="metric-dim">({{ len $guidePages }}p)</span></span>
@@ -208,16 +208,16 @@
   <div class="radar-col">
     <div class="section-head">
       <h1 class="section-title">
-        <span class="hash">#</span> Fresh KEVs &amp; NCSC NZ
-        <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ add (len $freshKevs) (len $freshNcsc) }} IN 48H{{ else }}LATEST DROPS{{ end }}</span>
+        <span class="hash">#</span> Exploited (KEV) &amp; Advisories
+        <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ add (len $freshKevs) (len $freshNcsc) }} IN 48H{{ else }}MULTI-SOURCE{{ end }}</span>
       </h1>
       <div class="section-controls">
-        <div class="mini-tabs" role="group" aria-label="KEV and NCSC NZ filter">
+        <div class="mini-tabs" role="group" aria-label="KEV and advisory filter">
           {{ if gt (len $freshKevs) 0 }}
           <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ add (len $freshKevs) (len $freshNcsc) }})</button>
           {{ end }}
           {{ if gt (len $ncscAlerts) 0 }}
-          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc">NCSC NZ ({{ len $ncscAlerts }})</button>
+          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc" title="NCSC NZ, CISA Advisories, Zero Day Initiative & CERT-FR">Advisories ({{ len $ncscAlerts }})</button>
           {{ end }}
           <button type="button" class="mini-tab" data-kev-mode="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-kev-mode="cloud" title="Show Cloud, Kubernetes, SaaS & DevOps products">☁ Cloud</button>
@@ -243,7 +243,7 @@
             {{ $aTs := $a.publishedAt | default (printf "%sT12:00:00Z" $a.date) }}
             {{ $leftRadarItems = $leftRadarItems | append (dict "kind" "ncsc" "sortTs" $aTs "item" $a) }}
           {{ end }}
-          {{ range $v := first 20 $kev.vulnerabilities }}
+          {{ range $v := first 35 $kev.vulnerabilities }}
             {{ $vExact := and (ne $kevRel "") (eq $v.dateAdded $kevRelDate) }}
             {{ $vTs := cond $vExact $kevRel (printf "%sT12:00:00Z" $v.dateAdded) }}
             {{ $leftRadarItems = $leftRadarItems | append (dict "kind" "kev" "sortTs" $vTs "exactTs" $vExact "item" $v) }}
@@ -251,6 +251,7 @@
           {{ range $entry := sort $leftRadarItems "sortTs" "desc" }}
           {{ if eq $entry.kind "ncsc" }}
           {{ $a := $entry.item }}
+          {{ $advSrc := $a.advisorySource | default "NCSC NZ" }}
           {{ $hiddenNcsc := and $showFreshOnly (not $a.isFresh48h) }}
           {{ $nzText := printf "%s %s %s %s" $a.vendorProject $a.product $a.title $a.summary }}
           {{ $nzHunt := partial "match-hunt-query.html" $nzText }}
@@ -260,7 +261,7 @@
           <div class="radar-item kev-home-item kev-item-ncsc{{ if ne $nzTier "" }} infra-tier-{{ $nzTier }}{{ end }}{{ if $hiddenNcsc }} is-hidden{{ end }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true" data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $nzProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $nzProd.vendorKey }}" data-vendor-label="{{ $nzProd.vendor }}" data-product="{{ $nzProd.product }}" data-browser="false">
             <div class="radar-item-top">
               <div class="radar-item-ids">
-                <span class="badge badge-cyan">✦ NCSC NZ</span>
+                <span class="badge {{ if eq $advSrc "ZDI" }}badge-warn{{ else if eq $advSrc "CERT-FR" }}badge-danger{{ else }}badge-cyan{{ end }}">{{ if eq $advSrc "ZDI" }}⚡ ZDI{{ else if eq $advSrc "CISA ADV" }}🛡 CISA ADV{{ else if eq $advSrc "CERT-FR" }}🇫🇷 CERT-FR{{ else }}✦ {{ $advSrc }}{{ end }}</span>
                 {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ else if $nzProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
                 {{ if $a.cveID }}
                   <a class="kev-cve" href="{{ printf "/cve/?id=%s" $a.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $a.cveID }}</a>
@@ -301,7 +302,17 @@
           <div class="radar-item kev-home-item{{ if ne $kevTier "" }} infra-tier-{{ $kevTier }}{{ end }}{{ if $hiddenInitially }} is-hidden{{ end }}" data-fresh="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="false" data-infra="{{ if $kevInfra.matched }}{{ $kevInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $kevProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $kevProd.vendorKey }}" data-vendor-label="{{ $kevProd.vendor }}" data-product="{{ $kevProd.product }}" data-browser="{{ if $kevIsBrowser }}true{{ else }}false{{ end }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
-                <a class="kev-cve" href="{{ printf "/cve/?id=%s" $v.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $v.cveID }}</a>
+                {{ $isStdCve := hasPrefix $v.cveID "CVE-" }}
+                {{ if $isStdCve }}
+                  <a class="kev-cve" href="{{ printf "/cve/?id=%s" $v.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $v.cveID }}</a>
+                {{ else }}
+                  <a class="kev-cve" href="{{ $v.url | default "#" }}" target="_blank" rel="noopener noreferrer" title="Open non-CVE advisory">{{ $v.cveID }}</a>
+                {{ end }}
+                {{ with $v.kevSources }}
+                  {{ range . }}
+                    {{ if eq . "ENISA EUVD" }}<span class="badge badge-cyan" title="Flagged actively exploited in ENISA EU Vulnerability Database">🇪🇺 ENISA</span>{{ else if eq . "VulnCheck KEV" }}<span class="badge badge-warn">VULNCHECK</span>{{ end }}
+                  {{ end }}
+                {{ end }}
                 {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ else if $kevProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
                 <span class="epss-pill {{ if $v.epss }}{{ if ge $v.epss 0.5 }}epss-crit{{ else if ge $v.epss 0.1 }}epss-high{{ else if ge $v.epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ $v.cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if $v.epssPct }}EPSS {{ $v.epssPct }}{{ else }}EPSS …{{ end }}</span>
                 <span class="badge age-pill{{ if $v.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-date-only="{{ if $entry.exactTs }}false{{ else }}true{{ end }}" data-age-fallback="{{ if $v.isFresh48h }}true{{ else }}false{{ end }}">{{ if $v.isFresh48h }}NEW &lt;48H{{ end }}</span>
@@ -335,20 +346,21 @@
     </div>
   </div>
 
-  <!-- Right: Latest Critical CVEs (CVSS 9.5–10.0) -->
+  <!-- Right: Latest Critical CVEs (CVSS 9.0–10.0, default filter 9.8+) -->
   <div class="radar-col">
     <div class="section-head">
       <h2 class="section-title">
         <span class="hash">#</span> Critical CVEs
-        <span class="badge badge-warn">CVSS 9.5–10.0</span>
+        <span class="badge badge-warn">CVSS 9.0–10.0</span>
       </h2>
       <div class="section-controls">
         <div class="mini-tabs" role="group" aria-label="CVSS filter">
-          <button type="button" class="mini-tab active" data-cvss-filter="all">All 9.5+</button>
-          <button type="button" class="mini-tab" data-cvss-filter="9.8">9.8+</button>
+          <button type="button" class="mini-tab active" data-cvss-filter="9.8" title="Default high-signal view: CVSS 9.8–10.0">9.8+</button>
+          <button type="button" class="mini-tab" data-cvss-filter="9.5" title="CVSS 9.5–10.0">9.5+</button>
+          <button type="button" class="mini-tab" data-cvss-filter="all" title="Show all Critical CVEs & Advisories (CVSS 9.0–10.0)">All 9.0+</button>
           <button type="button" class="mini-tab" data-cvss-filter="kev">In KEV</button>
-          <button type="button" class="mini-tab" data-cvss-filter="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
-          <button type="button" class="mini-tab" data-cvss-filter="cloud" title="Show Cloud, Kubernetes, SaaS & DevOps products">☁ Cloud</button>
+          <button type="button" class="mini-tab" data-cvss-filter="infra" title="Show only highlighted priority infrastructure (9.0+)">★ Infra</button>
+          <button type="button" class="mini-tab" data-cvss-filter="cloud" title="Show Cloud, Kubernetes, SaaS & DevOps products (9.0+)">☁ Cloud</button>
           <button type="button" class="mini-tab" data-cvss-nobrowsers="toggle" title="Hide auto-patching browsers (Chrome, Firefox, Edge, Safari)">No Browsers</button>
         </div>
         <a class="section-more" href="{{ "/cve/" | relURL }}" title="Look up any CVE live — even brand-new vendor advisories not yet on the radar">Lookup CVE →</a>
@@ -359,23 +371,34 @@
       {{ if and $crit $crit.cves (gt (len $crit.cves) 0) }}
         <div class="radar-list">
           {{ $sortedCritCves := sort $crit.cves "publishedAt" "desc" }}
-          {{ range first (site.Params.critCveLimitHome | default 15) $sortedCritCves }}
+          {{ range first (site.Params.critCveLimitHome | default 60) $sortedCritCves }}
           {{ $isBrowser := gt (len (findRE $browserRe .summary)) 0 }}
-          {{ $cveHunt := partial "match-hunt-query.html" .summary }}
-          {{ $cveInfra := partial "match-priority-infra.html" .summary }}
+          {{ $cveFullTxt := printf "%s %s %s" (.vendor | default "") (.product | default "") .summary }}
+          {{ $cveHunt := partial "match-hunt-query.html" $cveFullTxt }}
+          {{ $cveInfra := partial "match-priority-infra.html" $cveFullTxt }}
           {{ $cveProd := partial "extract-cve-product.html" (dict "vendor" (.vendor | default "") "product" (.product | default "") "text" .summary) }}
           {{ $cveTier := cond $cveInfra.matched $cveInfra.tier (cond $cveProd.isCloud "cloud" "") }}
-          <div class="radar-item cvss-home-item{{ if ne $cveTier "" }} infra-tier-{{ $cveTier }}{{ end }}" data-score="{{ printf "%.1f" .cvssScore }}" data-inkev="{{ if .inKev }}true{{ else }}false{{ end }}" data-browser="{{ if $isBrowser }}true{{ else }}false{{ end }}" data-infra="{{ if $cveInfra.matched }}{{ $cveInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $cveProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $cveProd.vendorKey }}" data-vendor-label="{{ $cveProd.vendor }}" data-product="{{ $cveProd.product }}">
+          {{ $isStdCve := hasPrefix .cveID "CVE-" }}
+          {{ $belowDefault := lt .cvssScore 9.8 }}
+          <div class="radar-item cvss-home-item{{ if ne $cveTier "" }} infra-tier-{{ $cveTier }}{{ end }}{{ if $belowDefault }} is-hidden{{ end }}" data-score="{{ printf "%.1f" .cvssScore }}" data-inkev="{{ if .inKev }}true{{ else }}false{{ end }}" data-browser="{{ if $isBrowser }}true{{ else }}false{{ end }}" data-infra="{{ if $cveInfra.matched }}{{ $cveInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $cveProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $cveProd.vendorKey }}" data-vendor-label="{{ $cveProd.vendor }}" data-product="{{ $cveProd.product }}">
             <div class="radar-item-top">
               <div class="radar-item-ids">
                 <span class="cvss-pill {{ if ge .cvssScore 9.8 }}cvss-max{{ else }}cvss-high{{ end }}">{{ printf "%.1f" .cvssScore }}</span>
-                <a class="kev-cve" href="{{ printf "/cve/?id=%s" .cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ .cveID }}</a>
+                {{ if $isStdCve }}
+                  <a class="kev-cve" href="{{ printf "/cve/?id=%s" .cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ .cveID }}</a>
+                {{ else }}
+                  <a class="kev-cve" href="{{ .advisoryUrl | default .url }}" target="_blank" rel="noopener noreferrer" title="Open non-CVE advisory">{{ .cveID }}</a>
+                {{ end }}
                 {{ if $cveInfra.matched }}<span class="badge badge-infra-{{ $cveInfra.tier }}">{{ $cveInfra.label }}</span>{{ else if $cveProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
-                <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
+                {{ if $isStdCve }}
+                  <span class="epss-pill {{ if .epss }}{{ if ge .epss 0.5 }}epss-crit{{ else if ge .epss 0.1 }}epss-high{{ else if ge .epss 0.01 }}epss-med{{ else }}epss-low{{ end }}{{ else }}epss-na{{ end }}" data-epss-cve="{{ .cveID }}" title="FIRST EPSS 30-day exploitation probability">{{ if .epssPct }}EPSS {{ .epssPct }}{{ else }}EPSS …{{ end }}</span>
+                {{ end }}
                 <span class="badge age-pill is-hidden" data-age-ts="{{ .publishedAt | default (printf "%sT12:00:00Z" .date) }}"></span>
                 {{ if .inKev }}<span class="badge badge-danger">IN KEV</span>{{ end }}
-                <button type="button" class="badge {{ if $cveHunt.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $cveHunt.url | relURL }}" data-hunt-template-label="{{ $cveHunt.label }}" data-hunt-title="{{ .summary | truncate 110 }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $cveHunt.matched }} · {{ $cveHunt.label }}{{ end }}</button>
-                <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="cvss" data-brief-cve="{{ .cveID }}" data-brief-cvss="{{ printf "%.1f" .cvssScore }}" data-brief-affected="{{ if $cveProd.vendor }}{{ $cveProd.vendor }}{{ if $cveProd.product }} / {{ $cveProd.product }}{{ end }}{{ end }}" data-brief-summary="{{ .summary }}" data-brief-url="{{ .url }}" data-brief-epss="{{ .epssPct }}" data-brief-kev="{{ if .inKev }}true{{ else }}false{{ end }}" data-brief-infra="{{ if $cveInfra.matched }}{{ $cveInfra.label }}{{ else if $cveProd.isCloud }}CLOUD / K8S{{ end }}"{{ if $cveHunt.matched }} data-brief-tpl-url="{{ $cveHunt.url | relURL }}" data-brief-tpl-label="{{ $cveHunt.label }}"{{ end }} title="Copy short Teams/Slack summary for your team">📋 Brief</button>
+                {{ if $isStdCve }}
+                  <button type="button" class="badge {{ if $cveHunt.matched }}badge-accent{{ else }}badge-cyan{{ end }} hunt-jump-pill" data-hunt-trigger data-hunt-cve="{{ .cveID }}" data-hunt-template-url="{{ $cveHunt.url | relURL }}" data-hunt-template-label="{{ $cveHunt.label }}" data-hunt-title="{{ .summary | truncate 110 }}" title="Choose Software Exposure KQL or Post-Exploitation IOC KQL">⚡ Hunt{{ if $cveHunt.matched }} · {{ $cveHunt.label }}{{ end }}</button>
+                {{ end }}
+                <button type="button" class="badge badge-muted brief-copy-pill" data-brief-trigger data-brief-kind="cvss" data-brief-cve="{{ .cveID }}" data-brief-cvss="{{ printf "%.1f" .cvssScore }}" data-brief-affected="{{ if $cveProd.vendor }}{{ $cveProd.vendor }}{{ if $cveProd.product }} / {{ $cveProd.product }}{{ end }}{{ end }}" data-brief-summary="{{ .summary }}" data-brief-url="{{ .advisoryUrl | default .url }}" data-brief-epss="{{ .epssPct }}" data-brief-kev="{{ if .inKev }}true{{ else }}false{{ end }}" data-brief-infra="{{ if $cveInfra.matched }}{{ $cveInfra.label }}{{ else if $cveProd.isCloud }}CLOUD / K8S{{ end }}"{{ if $cveHunt.matched }} data-brief-tpl-url="{{ $cveHunt.url | relURL }}" data-brief-tpl-label="{{ $cveHunt.label }}"{{ end }} title="Copy short Teams/Slack summary for your team">📋 Brief</button>
                 {{ with .cwes }}{{ with index . 0 }}<span class="badge badge-muted">{{ . }}</span>{{ end }}{{ end }}
               </div>
               <span class="radar-date" title="{{ .publishedAt | default .date }}">{{ .date }}</span>

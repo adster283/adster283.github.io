@@ -70,6 +70,7 @@ jobs:
         env:
           OTX_API_KEY: ${{ secrets.OTX_API_KEY }}
           ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
+          VULNCHECK_API_KEY: ${{ secrets.VULNCHECK_API_KEY }}
         run: |
           chmod +x ./scripts/fetch-feeds.sh
           ./scripts/fetch-feeds.sh data
