@@ -2672,51 +2672,97 @@
     welcomeModal.addEventListener("click", (e) => { if (e.target === welcomeModal) closeWelcome(); });
   }
 
-  // 21. TV Showcase / Wallboard Mode (Affected Vendors bar + 15-second Page-Flip Carousel showing 4–6 cards per column)
+  // 21. TV Showcase / Wallboard Mode (Affected Vendors bar + Seamless Endless Loop Scroll on BOTH lists)
   const tvExitBtn = document.getElementById("tv-showcase-exit");
   const tvHudBar = document.getElementById("tv-hud-bar");
   const tvScrollToggle = document.getElementById("tv-scroll-toggle");
-  const tvPrevBtn = document.getElementById("tv-page-prev");
-  const tvNextBtn = document.getElementById("tv-page-next");
   const tvSpeedToggle = document.getElementById("tv-speed-toggle");
   const tvFullscreenBtn = document.getElementById("tv-fullscreen-btn");
   const tvClockEl = document.getElementById("tv-hud-clock");
   const tvFilterStatusEl = document.getElementById("tv-hud-filter-status");
   const tvRefreshStatusEl = document.getElementById("tv-hud-refresh-status");
-  const tvProgressBar = document.getElementById("tv-flip-progress-bar");
   const tvKevBadge = document.getElementById("tv-kev-page-badge");
   const tvCvssBadge = document.getElementById("tv-cvss-page-badge");
-  const tvKevPanel = document.getElementById("home-kev-panel");
-  const tvCvssPanel = document.getElementById("home-cvss-panel");
+  const tvKevList = document.querySelector("#home-kev-panel .radar-list");
+  const tvCvssList = document.querySelector("#home-cvss-panel .radar-list");
 
   let tvActive = false;
   let tvPaused = false;
-  let tvHovered = false;
-  let tvIntervalIdx = 0;
-  const TV_INTERVALS = [
-    { label: "⏱ 15s", ms: 15000 },
-    { label: "⏱ 25s", ms: 25000 },
-    { label: "⏱ 10s", ms: 10000 }
+  let tvSpeedIdx = 0;
+  const TV_SPEEDS = [
+    { label: "🐢 Slow", pxPerSec: 18 },
+    { label: "🚶 Med", pxPerSec: 32 },
+    { label: "🏃 Fast", pxPerSec: 50 }
   ];
-  let tvKevPage = 0;
-  let tvCvssPage = 0;
-  let tvElapsedMs = 0;
-  let tvTickTimer = null;
-  let tvLastTickTs = 0;
+  let tvRafId = null;
+  let tvClockTimer = null;
+  let tvLastTs = 0;
   let tvPrevKevMode = null;
 
-  // Choose clean cards-per-page (4 on compact screens, 5 on 1080p TVs, 6 on 1440p/4K TVs)
-  const getTvPageSize = () => {
-    const h = window.innerHeight || 1080;
-    if (h >= 1240) return 6;
-    if (h >= 880) return 5;
-    return 4;
+  const tvColumns = [
+    { listEl: tvKevList, items: kevHomeItems, badgeEl: tvKevBadge, unit: "alerts", pos: 0, loopHeight: 0, hovered: false, manualUntil: 0 },
+    { listEl: tvCvssList, items: cvssHomeItems, badgeEl: tvCvssBadge, unit: "CVEs", pos: 0, loopHeight: 0, hovered: false, manualUntil: 0 }
+  ].filter((c) => Boolean(c.listEl));
+
+  tvColumns.forEach((col) => {
+    col.listEl.addEventListener("mouseenter", () => { col.hovered = true; });
+    col.listEl.addEventListener("mouseleave", () => {
+      col.hovered = false;
+      col.pos = col.listEl.scrollTop;
+    });
+    const onManual = () => {
+      if (!tvActive) return;
+      col.manualUntil = performance.now() + 5000;
+      col.pos = col.listEl.scrollTop;
+    };
+    col.listEl.addEventListener("wheel", onManual, { passive: true });
+    col.listEl.addEventListener("touchstart", onManual, { passive: true });
+  });
+
+  const clearTvLoopClones = () => {
+    tvColumns.forEach((col) => {
+      col.listEl.querySelectorAll(".tv-loop-clone").forEach((n) => n.remove());
+      col.loopHeight = 0;
+    });
   };
 
-  [tvKevPanel, tvCvssPanel].filter(Boolean).forEach((panel) => {
-    panel.addEventListener("mouseenter", () => { tvHovered = true; });
-    panel.addEventListener("mouseleave", () => { tvHovered = false; });
-  });
+  const setupTvEndlessLoop = () => {
+    if (!tvActive) return;
+    clearTvLoopClones();
+
+    tvColumns.forEach((col) => {
+      const visible = col.items.filter((el) => !el.classList.contains("is-hidden"));
+      if (col.badgeEl) {
+        col.badgeEl.textContent = `${visible.length} ${col.unit}`;
+      }
+      col.listEl.scrollTop = 0;
+      col.pos = 0;
+
+      if (visible.length === 0) return;
+
+      // Only clone for endless seamless looping when items overflow the panel height
+      if (col.listEl.scrollHeight <= col.listEl.clientHeight + 12) {
+        col.loopHeight = 0;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      let firstClone = null;
+      visible.forEach((orig) => {
+        const clone = orig.cloneNode(true);
+        clone.classList.add("tv-loop-clone");
+        clone.setAttribute("aria-hidden", "true");
+        if (!firstClone) firstClone = clone;
+        frag.appendChild(clone);
+      });
+      col.listEl.appendChild(frag);
+
+      if (firstClone && visible[0]) {
+        const h = firstClone.getBoundingClientRect().top - visible[0].getBoundingClientRect().top;
+        col.loopHeight = h > 20 ? h : 0;
+      }
+    });
+  };
 
   const updateTvHudMeta = () => {
     if (tvClockEl) {
@@ -2746,87 +2792,45 @@
     }
   };
 
-  const paginateTvList = (items, pageIdx, badgeEl, panelEl) => {
-    const eligible = items.filter((el) => !el.classList.contains("is-hidden"));
-    const pageSize = getTvPageSize();
-    const totalPages = Math.max(1, Math.ceil(eligible.length / pageSize));
-    const safePage = ((pageIdx % totalPages) + totalPages) % totalPages;
-    const start = safePage * pageSize;
-    const end = start + pageSize;
-
-    items.forEach((el) => el.classList.remove("tv-page-hidden"));
-    eligible.forEach((el, idx) => {
-      if (idx < start || idx >= end) el.classList.add("tv-page-hidden");
-    });
-
-    if (panelEl) panelEl.scrollTop = 0;
-    if (badgeEl) {
-      badgeEl.textContent = eligible.length > 0
-        ? `Page ${safePage + 1} / ${totalPages} · ${eligible.length} items`
-        : "0 items";
-    }
-    return { page: safePage, totalPages };
-  };
-
-  const renderTvPages = (resetToFirst = false) => {
+  const tvEndlessTick = (ts) => {
     if (!tvActive) return;
-    if (resetToFirst) {
-      tvKevPage = 0;
-      tvCvssPage = 0;
-      tvElapsedMs = 0;
-    }
-    const kRes = paginateTvList(kevHomeItems, tvKevPage, tvKevBadge, tvKevPanel);
-    const cRes = paginateTvList(cvssHomeItems, tvCvssPage, tvCvssBadge, tvCvssPanel);
-    tvKevPage = kRes.page;
-    tvCvssPage = cRes.page;
-    updateTvHudMeta();
-  };
+    if (!tvLastTs) tvLastTs = ts;
+    const dt = Math.min(0.08, (ts - tvLastTs) / 1000);
+    tvLastTs = ts;
 
-  const stepTvPages = (delta) => {
-    if (!tvActive) return;
-    tvKevPage += delta;
-    tvCvssPage += delta;
-    tvElapsedMs = 0;
-    if (tvProgressBar) tvProgressBar.style.width = "0%";
-    renderTvPages(false);
+    if (!tvPaused) {
+      const speed = TV_SPEEDS[tvSpeedIdx].pxPerSec;
+      tvColumns.forEach((col) => {
+        if (col.hovered || ts < col.manualUntil || col.loopHeight <= 0) return;
+        col.pos += speed * dt;
+        // Seamless invisible wraparound at exact boundary of original list -> cloned list
+        if (col.pos >= col.loopHeight) {
+          col.pos -= col.loopHeight;
+        }
+        col.listEl.scrollTop = col.pos;
+      });
+    }
+    tvRafId = requestAnimationFrame(tvEndlessTick);
   };
 
   onTvFilterChanged = () => {
-    if (tvActive) renderTvPages(true);
-  };
-
-  const runTvTick = () => {
-    if (!tvActive) return;
-    const now = performance.now();
-    const dt = tvLastTickTs ? Math.min(1000, now - tvLastTickTs) : 250;
-    tvLastTickTs = now;
-
-    updateTvHudMeta();
-
-    const intervalMs = TV_INTERVALS[tvIntervalIdx].ms;
-    if (!tvPaused && !tvHovered) {
-      tvElapsedMs += dt;
-      if (tvElapsedMs >= intervalMs) {
-        stepTvPages(1);
-        return;
-      }
-    }
-    if (tvProgressBar) {
-      const pct = Math.min(100, (tvElapsedMs / intervalMs) * 100);
-      tvProgressBar.style.width = `${pct.toFixed(1)}%`;
+    if (tvActive) {
+      requestAnimationFrame(() => {
+        setupTvEndlessLoop();
+        updateTvHudMeta();
+      });
     }
   };
 
   const enterTvShowcase = () => {
-    if (!tvHudBar || (!tvKevPanel && !tvCvssPanel)) return;
+    if (!tvHudBar || tvColumns.length === 0) return;
     tvActive = true;
     tvPaused = false;
-    tvHovered = false;
     document.body.classList.add("tv-showcase-mode");
     tvHudBar.classList.remove("is-hidden");
     try { sessionStorage.setItem("secnotes-tv-showcase", "1"); } catch (_) {}
 
-    // Show the full filtered KEV + Vendor PSIRTs + CERTs list in TV Mode so the carousel flips through everything!
+    // Show the full filtered KEV + Vendor PSIRTs + CERTs list in TV Mode so the endless loop cycles through everything!
     if (activeKevMode === "fresh") {
       tvPrevKevMode = activeKevMode;
       activeKevMode = "recent";
@@ -2835,16 +2839,19 @@
     rebuildVendorRadarStrip();
 
     if (tvScrollToggle) tvScrollToggle.textContent = "⏸ Pause";
-    if (tvSpeedToggle) tvSpeedToggle.textContent = TV_INTERVALS[tvIntervalIdx].label;
+    if (tvSpeedToggle) tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
 
-    tvKevPage = 0;
-    tvCvssPage = 0;
-    tvElapsedMs = 0;
-    tvLastTickTs = performance.now();
-    renderTvPages(true);
+    updateTvHudMeta();
+    if (tvClockTimer) clearInterval(tvClockTimer);
+    tvClockTimer = setInterval(updateTvHudMeta, 1000);
 
-    if (tvTickTimer) clearInterval(tvTickTimer);
-    tvTickTimer = setInterval(runTvTick, 250);
+    // Wait one frame for full-screen flex heights to settle, then build seamless loop clones and start gliding
+    requestAnimationFrame(() => {
+      setupTvEndlessLoop();
+      tvLastTs = 0;
+      if (tvRafId) cancelAnimationFrame(tvRafId);
+      tvRafId = requestAnimationFrame(tvEndlessTick);
+    });
   };
 
   const exitTvShowcase = () => {
@@ -2852,43 +2859,47 @@
     document.body.classList.remove("tv-showcase-mode");
     if (tvHudBar) tvHudBar.classList.add("is-hidden");
     try { sessionStorage.removeItem("secnotes-tv-showcase"); } catch (_) {}
-    if (tvTickTimer) { clearInterval(tvTickTimer); tvTickTimer = null; }
+    if (tvRafId) { cancelAnimationFrame(tvRafId); tvRafId = null; }
+    if (tvClockTimer) { clearInterval(tvClockTimer); tvClockTimer = null; }
+    clearTvLoopClones();
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
-    [...kevHomeItems, ...cvssHomeItems].forEach((el) => el.classList.remove("tv-page-hidden"));
     if (tvPrevKevMode) {
       activeKevMode = tvPrevKevMode;
       tvPrevKevMode = null;
       applyHomeKevFilters();
     }
-    if (tvKevPanel) tvKevPanel.scrollTop = 0;
-    if (tvCvssPanel) tvCvssPanel.scrollTop = 0;
+    tvColumns.forEach((col) => { col.listEl.scrollTop = 0; });
   };
 
+  let tvResizeTimer = null;
   window.addEventListener("resize", () => {
-    if (tvActive) renderTvPages(false);
+    if (!tvActive) return;
+    if (tvResizeTimer) clearTimeout(tvResizeTimer);
+    tvResizeTimer = setTimeout(() => {
+      setupTvEndlessLoop();
+    }, 180);
   });
 
   document.querySelectorAll("[data-tv-showcase-trigger]").forEach((btn) => {
     btn.addEventListener("click", enterTvShowcase);
   });
   if (tvExitBtn) tvExitBtn.addEventListener("click", exitTvShowcase);
-  if (tvPrevBtn) tvPrevBtn.addEventListener("click", () => stepTvPages(-1));
-  if (tvNextBtn) tvNextBtn.addEventListener("click", () => stepTvPages(1));
   if (tvScrollToggle) {
     tvScrollToggle.addEventListener("click", () => {
       tvPaused = !tvPaused;
       tvScrollToggle.textContent = tvPaused ? "▶ Resume" : "⏸ Pause";
-      tvLastTickTs = performance.now();
+      if (!tvPaused) {
+        tvColumns.forEach((col) => { col.pos = col.listEl.scrollTop; });
+        tvLastTs = 0;
+      }
     });
   }
   if (tvSpeedToggle) {
     tvSpeedToggle.addEventListener("click", () => {
-      tvIntervalIdx = (tvIntervalIdx + 1) % TV_INTERVALS.length;
-      tvSpeedToggle.textContent = TV_INTERVALS[tvIntervalIdx].label;
-      tvElapsedMs = 0;
-      if (tvProgressBar) tvProgressBar.style.width = "0%";
+      tvSpeedIdx = (tvSpeedIdx + 1) % TV_SPEEDS.length;
+      tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
     });
   }
   if (tvFullscreenBtn) {
@@ -2901,9 +2912,10 @@
     });
     document.addEventListener("fullscreenchange", () => {
       tvFullscreenBtn.textContent = document.fullscreenElement ? "⛶ Windowed" : "⛶ Fullscreen";
+      if (tvActive) setTimeout(setupTvEndlessLoop, 150);
     });
   }
-  if (bootTvShowcase && tvHudBar && (tvKevPanel || tvCvssPanel)) {
+  if (bootTvShowcase && tvHudBar && tvColumns.length > 0) {
     enterTvShowcase();
   }
 
