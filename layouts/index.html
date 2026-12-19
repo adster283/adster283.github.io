@@ -205,21 +205,26 @@
 
 <!-- Minimal TV Showcase HUD Bar (shown ONLY in TV Showcase Mode) -->
 <div class="tv-hud-bar is-hidden" id="tv-hud-bar" role="region" aria-label="TV Showcase controls">
-  <div class="tv-hud-left">
-    <span class="tv-live-dot" aria-hidden="true"></span>
-    <span class="tv-hud-brand mono">secnotes <span class="metric-dim">// LIVE THREAT RADAR</span></span>
-    <span class="badge badge-muted" id="tv-hud-filter-status">All active feeds</span>
-    <span class="badge badge-cyan" id="tv-hud-refresh-status">Auto-refresh 60m</span>
-  </div>
-  <div class="tv-hud-right">
-    <span class="tv-hud-clock mono" id="tv-hud-clock">--:--:--</span>
-    <div class="tv-hud-actions">
-      <button type="button" class="mini-tab" id="tv-scroll-toggle" title="Pause or resume smooth auto-scrolling">⏸ Pause</button>
-      <button type="button" class="mini-tab" id="tv-speed-toggle" title="Switch auto-scroll speed">🐢 Slow</button>
-      <button type="button" class="mini-tab" id="tv-fullscreen-btn" title="Toggle browser fullscreen">⛶ Fullscreen</button>
-      <button type="button" class="mini-tab active" id="tv-showcase-exit" title="Exit TV Showcase Mode (Esc)">✕ Exit TV</button>
+  <div class="tv-hud-row">
+    <div class="tv-hud-left">
+      <span class="tv-live-dot" aria-hidden="true"></span>
+      <span class="tv-hud-brand mono">secnotes <span class="metric-dim">// LIVE THREAT RADAR</span></span>
+      <span class="badge badge-muted" id="tv-hud-filter-status">All active feeds</span>
+      <span class="badge badge-cyan" id="tv-hud-refresh-status">Auto-refresh 60m</span>
+    </div>
+    <div class="tv-hud-right">
+      <span class="tv-hud-clock mono" id="tv-hud-clock">--:--:--</span>
+      <div class="tv-hud-actions">
+        <button type="button" class="mini-tab" id="tv-page-prev" title="Previous page">‹</button>
+        <button type="button" class="mini-tab" id="tv-scroll-toggle" title="Pause or resume 15s page flip">⏸ Pause</button>
+        <button type="button" class="mini-tab" id="tv-page-next" title="Next page">›</button>
+        <button type="button" class="mini-tab" id="tv-speed-toggle" title="Change page flip interval">⏱ 15s</button>
+        <button type="button" class="mini-tab" id="tv-fullscreen-btn" title="Toggle browser fullscreen">⛶ Fullscreen</button>
+        <button type="button" class="mini-tab active" id="tv-showcase-exit" title="Exit TV Showcase Mode (Esc)">✕ Exit TV</button>
+      </div>
     </div>
   </div>
+  <div class="tv-flip-progress" aria-hidden="true"><div class="tv-flip-progress-bar" id="tv-flip-progress-bar"></div></div>
 </div>
 
 <!-- 1. High-Impact Vulnerability Radar: Fresh CISA KEVs (48h) + Latest CVSS 9.5+ CVEs -->
@@ -230,6 +235,7 @@
       <h1 class="section-title">
         <span class="hash">#</span> Exploited (KEV) &amp; Advisories
         <span class="badge badge-danger">{{ if gt (len $freshKevs) 0 }}{{ add (len $freshKevs) (len $freshNcsc) }} IN 48H{{ else }}MULTI-SOURCE{{ end }}</span>
+        <span class="badge badge-accent tv-page-badge is-hidden" id="tv-kev-page-badge">Page 1 / 1</span>
       </h1>
       <div class="section-controls">
         <div class="mini-tabs" role="group" aria-label="KEV and advisory filter">
@@ -395,6 +401,7 @@
       <h2 class="section-title">
         <span class="hash">#</span> Critical CVEs
         <span class="badge badge-warn">CVSS 9.0–10.0</span>
+        <span class="badge badge-accent tv-page-badge is-hidden" id="tv-cvss-page-badge">Page 1 / 1</span>
       </h2>
       <div class="section-controls">
         <div class="mini-tabs" role="group" aria-label="CVSS filter">

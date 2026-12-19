@@ -862,15 +862,23 @@
     }
   }
 
-  // 5b. Auto-build compact 1-line Affected Vendors strip across both homepage radar panels
+  // 5b. Auto-build compact 1-line Affected Vendors strip across both homepage radar panels (respects active Silence Studio!)
   const vendorStrip = document.getElementById("vendor-radar-strip");
   const vendorChipsWrap = document.getElementById("vendor-radar-chips");
-  if (vendorStrip && vendorChipsWrap && (kevHomeItems.length > 0 || cvssHomeItems.length > 0)) {
+  let onTvFilterChanged = null;
+
+  const rebuildVendorRadarStrip = () => {
+    if (!vendorStrip || !vendorChipsWrap || (kevHomeItems.length === 0 && cvssHomeItems.length === 0)) return;
+    const verified = getVerifiedCves();
+    const hVendors = getHiddenVendors();
+    const hProducts = getHiddenProducts();
+    const activePacks = getActivePackObjs();
     const vMap = new Map();
     let cloudTotal = 0;
     const seenPerVendor = new Map();
 
     [...kevHomeItems, ...cvssHomeItems].forEach((item) => {
+      if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) return;
       const key = (item.dataset.vendor || "").trim();
       const label = (item.dataset.vendorLabel || "").trim();
       const prod = (item.dataset.product || "").trim();
@@ -911,15 +919,15 @@
 
     if (sortedVendors.length > 0) {
       const chips = [
-        `<button type="button" class="vendor-chip active" data-vendor-chip="all" title="Show all affected vendors">All</button>`
+        `<button type="button" class="vendor-chip${activeVendorFilter === "all" ? " active" : ""}" data-vendor-chip="all" title="Show all affected vendors">All</button>`
       ];
       if (cloudTotal > 0) {
-        chips.push(`<button type="button" class="vendor-chip vendor-chip-cloud" data-vendor-chip="cloud" title="Filter both panels to Cloud, Kubernetes, SaaS & DevOps CVEs">☁ Cloud <span class="vendor-chip-n">${cloudTotal}</span></button>`);
+        chips.push(`<button type="button" class="vendor-chip vendor-chip-cloud${activeVendorFilter === "cloud" ? " active" : ""}" data-vendor-chip="cloud" title="Filter both panels to Cloud, Kubernetes, SaaS & DevOps CVEs">☁ Cloud <span class="vendor-chip-n">${cloudTotal}</span></button>`);
       }
       sortedVendors.forEach((v) => {
         const prodList = Array.from(v.products).slice(0, 5).join(", ");
         const cls = v.isCloud ? "vendor-chip vendor-chip-cloud" : (v.isPriority ? "vendor-chip vendor-chip-prio" : "vendor-chip");
-        chips.push(`<button type="button" class="${cls}" data-vendor-chip="${escapeHtml(v.key)}" title="${escapeHtml(v.label)}${prodList ? ` — Affected: ${escapeHtml(prodList)}` : ""}">${escapeHtml(v.label)} <span class="vendor-chip-n">${v.count}</span></button>`);
+        chips.push(`<button type="button" class="${cls}${activeVendorFilter === v.key ? " active" : ""}" data-vendor-chip="${escapeHtml(v.key)}" title="${escapeHtml(v.label)}${prodList ? ` — Affected: ${escapeHtml(prodList)}` : ""}">${escapeHtml(v.label)} <span class="vendor-chip-n">${v.count}</span></button>`);
       });
 
       vendorChipsWrap.innerHTML = chips.join("");
@@ -932,10 +940,14 @@
           syncVendorStripUi();
           applyHomeKevFilters();
           applyHomeCvssFilters();
+          if (onTvFilterChanged) onTvFilterChanged();
         });
       });
+    } else {
+      vendorStrip.classList.add("is-hidden");
     }
-  }
+  };
+  rebuildVendorRadarStrip();
 
   // Clicking any per-card Vendor pill filters both homepage panels to that vendor (click again to clear)
   document.querySelectorAll("[data-vendor-pick]").forEach((btn) => {
@@ -946,6 +958,7 @@
       syncVendorStripUi();
       applyHomeKevFilters();
       applyHomeCvssFilters();
+      if (onTvFilterChanged) onTvFilterChanged();
     });
   });
 
@@ -2168,7 +2181,9 @@
     syncVerifiedPill();
     applyHomeKevFilters();
     applyHomeCvssFilters();
+    rebuildVendorRadarStrip();
     renderVerifiedModal();
+    if (onTvFilterChanged) onTvFilterChanged();
   };
 
   // 1-Click Quick Silence button on homepage cards + 6-second Undo / "Also hide Vendor" toast
@@ -2657,56 +2672,50 @@
     welcomeModal.addEventListener("click", (e) => { if (e.target === welcomeModal) closeWelcome(); });
   }
 
-  // 21. TV Showcase / Wallboard Mode (Zero-clutter full-screen radar + silky smooth dual-panel auto-scroll)
-  const tvEnterBtn = document.getElementById("tv-showcase-enter");
+  // 21. TV Showcase / Wallboard Mode (Affected Vendors bar + 15-second Page-Flip Carousel showing 4–6 cards per column)
   const tvExitBtn = document.getElementById("tv-showcase-exit");
   const tvHudBar = document.getElementById("tv-hud-bar");
   const tvScrollToggle = document.getElementById("tv-scroll-toggle");
+  const tvPrevBtn = document.getElementById("tv-page-prev");
+  const tvNextBtn = document.getElementById("tv-page-next");
   const tvSpeedToggle = document.getElementById("tv-speed-toggle");
   const tvFullscreenBtn = document.getElementById("tv-fullscreen-btn");
   const tvClockEl = document.getElementById("tv-hud-clock");
   const tvFilterStatusEl = document.getElementById("tv-hud-filter-status");
   const tvRefreshStatusEl = document.getElementById("tv-hud-refresh-status");
+  const tvProgressBar = document.getElementById("tv-flip-progress-bar");
+  const tvKevBadge = document.getElementById("tv-kev-page-badge");
+  const tvCvssBadge = document.getElementById("tv-cvss-page-badge");
   const tvKevPanel = document.getElementById("home-kev-panel");
   const tvCvssPanel = document.getElementById("home-cvss-panel");
 
   let tvActive = false;
   let tvPaused = false;
-  let tvSpeedIdx = 0;
-  const TV_SPEEDS = [
-    { label: "🐢 Slow", pxPerSec: 20 },
-    { label: "🚶 Med", pxPerSec: 38 },
-    { label: "🏃 Fast", pxPerSec: 60 }
+  let tvHovered = false;
+  let tvIntervalIdx = 0;
+  const TV_INTERVALS = [
+    { label: "⏱ 15s", ms: 15000 },
+    { label: "⏱ 25s", ms: 25000 },
+    { label: "⏱ 10s", ms: 10000 }
   ];
-  let tvRafId = null;
-  let tvClockInterval = null;
+  let tvKevPage = 0;
+  let tvCvssPage = 0;
+  let tvElapsedMs = 0;
+  let tvTickTimer = null;
+  let tvLastTickTs = 0;
   let tvPrevKevMode = null;
-  let tvLastTs = 0;
 
-  const makePanelScroller = (el) => ({
-    el,
-    pos: 0,
-    phase: "top-dwell", // "top-dwell" | "scrolling" | "bottom-dwell" | "resetting"
-    dwellUntil: 0,
-    hovered: false,
-    manualPauseUntil: 0
-  });
+  // Choose clean cards-per-page (4 on compact screens, 5 on 1080p TVs, 6 on 1440p/4K TVs)
+  const getTvPageSize = () => {
+    const h = window.innerHeight || 1080;
+    if (h >= 1240) return 6;
+    if (h >= 880) return 5;
+    return 4;
+  };
 
-  const tvScrollers = [tvKevPanel, tvCvssPanel].filter(Boolean).map(makePanelScroller);
-
-  tvScrollers.forEach((sc) => {
-    sc.el.addEventListener("mouseenter", () => { sc.hovered = true; });
-    sc.el.addEventListener("mouseleave", () => {
-      sc.hovered = false;
-      sc.pos = sc.el.scrollTop;
-    });
-    const onManualScroll = () => {
-      if (!tvActive) return;
-      sc.manualPauseUntil = performance.now() + 6000;
-      sc.pos = sc.el.scrollTop;
-    };
-    sc.el.addEventListener("wheel", onManualScroll, { passive: true });
-    sc.el.addEventListener("touchstart", onManualScroll, { passive: true });
+  [tvKevPanel, tvCvssPanel].filter(Boolean).forEach((panel) => {
+    panel.addEventListener("mouseenter", () => { tvHovered = true; });
+    panel.addEventListener("mouseleave", () => { tvHovered = false; });
   });
 
   const updateTvHudMeta = () => {
@@ -2737,86 +2746,105 @@
     }
   };
 
-  const tvScrollLoop = (ts) => {
-    if (!tvActive) return;
-    if (!tvLastTs) tvLastTs = ts;
-    const dt = Math.min(0.1, (ts - tvLastTs) / 1000);
-    tvLastTs = ts;
+  const paginateTvList = (items, pageIdx, badgeEl, panelEl) => {
+    const eligible = items.filter((el) => !el.classList.contains("is-hidden"));
+    const pageSize = getTvPageSize();
+    const totalPages = Math.max(1, Math.ceil(eligible.length / pageSize));
+    const safePage = ((pageIdx % totalPages) + totalPages) % totalPages;
+    const start = safePage * pageSize;
+    const end = start + pageSize;
 
-    if (!tvPaused) {
-      const speed = TV_SPEEDS[tvSpeedIdx].pxPerSec;
-      tvScrollers.forEach((sc) => {
-        if (sc.hovered || ts < sc.manualPauseUntil) return;
-        const maxScroll = sc.el.scrollHeight - sc.el.clientHeight;
-        if (maxScroll <= 16) return; // Everything already fits cleanly on screen
+    items.forEach((el) => el.classList.remove("tv-page-hidden"));
+    eligible.forEach((el, idx) => {
+      if (idx < start || idx >= end) el.classList.add("tv-page-hidden");
+    });
 
-        if (sc.phase === "top-dwell") {
-          if (ts >= sc.dwellUntil) {
-            sc.phase = "scrolling";
-            sc.pos = sc.el.scrollTop;
-          }
-        } else if (sc.phase === "scrolling") {
-          sc.pos += speed * dt;
-          if (sc.pos >= maxScroll) {
-            sc.pos = maxScroll;
-            sc.el.scrollTop = maxScroll;
-            sc.phase = "bottom-dwell";
-            sc.dwellUntil = ts + 4500;
-          } else {
-            sc.el.scrollTop = sc.pos;
-          }
-        } else if (sc.phase === "bottom-dwell") {
-          if (ts >= sc.dwellUntil) {
-            sc.phase = "resetting";
-            sc.el.scrollTo({ top: 0, behavior: "smooth" });
-            sc.dwellUntil = ts + 1400;
-          }
-        } else if (sc.phase === "resetting") {
-          if (ts >= sc.dwellUntil || sc.el.scrollTop <= 2) {
-            sc.pos = 0;
-            sc.el.scrollTop = 0;
-            sc.phase = "top-dwell";
-            sc.dwellUntil = ts + 5000;
-          }
-        }
-      });
+    if (panelEl) panelEl.scrollTop = 0;
+    if (badgeEl) {
+      badgeEl.textContent = eligible.length > 0
+        ? `Page ${safePage + 1} / ${totalPages} · ${eligible.length} items`
+        : "0 items";
     }
-    tvRafId = requestAnimationFrame(tvScrollLoop);
+    return { page: safePage, totalPages };
+  };
+
+  const renderTvPages = (resetToFirst = false) => {
+    if (!tvActive) return;
+    if (resetToFirst) {
+      tvKevPage = 0;
+      tvCvssPage = 0;
+      tvElapsedMs = 0;
+    }
+    const kRes = paginateTvList(kevHomeItems, tvKevPage, tvKevBadge, tvKevPanel);
+    const cRes = paginateTvList(cvssHomeItems, tvCvssPage, tvCvssBadge, tvCvssPanel);
+    tvKevPage = kRes.page;
+    tvCvssPage = cRes.page;
+    updateTvHudMeta();
+  };
+
+  const stepTvPages = (delta) => {
+    if (!tvActive) return;
+    tvKevPage += delta;
+    tvCvssPage += delta;
+    tvElapsedMs = 0;
+    if (tvProgressBar) tvProgressBar.style.width = "0%";
+    renderTvPages(false);
+  };
+
+  onTvFilterChanged = () => {
+    if (tvActive) renderTvPages(true);
+  };
+
+  const runTvTick = () => {
+    if (!tvActive) return;
+    const now = performance.now();
+    const dt = tvLastTickTs ? Math.min(1000, now - tvLastTickTs) : 250;
+    tvLastTickTs = now;
+
+    updateTvHudMeta();
+
+    const intervalMs = TV_INTERVALS[tvIntervalIdx].ms;
+    if (!tvPaused && !tvHovered) {
+      tvElapsedMs += dt;
+      if (tvElapsedMs >= intervalMs) {
+        stepTvPages(1);
+        return;
+      }
+    }
+    if (tvProgressBar) {
+      const pct = Math.min(100, (tvElapsedMs / intervalMs) * 100);
+      tvProgressBar.style.width = `${pct.toFixed(1)}%`;
+    }
   };
 
   const enterTvShowcase = () => {
-    if (!tvHudBar || tvScrollers.length === 0) return;
+    if (!tvHudBar || (!tvKevPanel && !tvCvssPanel)) return;
     tvActive = true;
     tvPaused = false;
+    tvHovered = false;
     document.body.classList.add("tv-showcase-mode");
     tvHudBar.classList.remove("is-hidden");
     try { sessionStorage.setItem("secnotes-tv-showcase", "1"); } catch (_) {}
 
-    // If current left filter has <5 visible items (e.g. quiet 48h window), broaden to all filtered items for TV showcase
-    const visibleLeft = kevHomeItems.filter((el) => !el.classList.contains("is-hidden")).length;
-    if (visibleLeft < 5 && activeKevMode === "fresh") {
+    // Show the full filtered KEV + Vendor PSIRTs + CERTs list in TV Mode so the carousel flips through everything!
+    if (activeKevMode === "fresh") {
       tvPrevKevMode = activeKevMode;
       activeKevMode = "recent";
       applyHomeKevFilters();
     }
+    rebuildVendorRadarStrip();
 
     if (tvScrollToggle) tvScrollToggle.textContent = "⏸ Pause";
-    if (tvSpeedToggle) tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
+    if (tvSpeedToggle) tvSpeedToggle.textContent = TV_INTERVALS[tvIntervalIdx].label;
 
-    const now = performance.now();
-    tvScrollers.forEach((sc, idx) => {
-      sc.el.scrollTop = 0;
-      sc.pos = 0;
-      sc.phase = "top-dwell";
-      sc.dwellUntil = now + 4500 + (idx * 1200); // slight stagger between left & right columns
-    });
+    tvKevPage = 0;
+    tvCvssPage = 0;
+    tvElapsedMs = 0;
+    tvLastTickTs = performance.now();
+    renderTvPages(true);
 
-    updateTvHudMeta();
-    if (tvClockInterval) clearInterval(tvClockInterval);
-    tvClockInterval = setInterval(updateTvHudMeta, 1000);
-    tvLastTs = 0;
-    if (tvRafId) cancelAnimationFrame(tvRafId);
-    tvRafId = requestAnimationFrame(tvScrollLoop);
+    if (tvTickTimer) clearInterval(tvTickTimer);
+    tvTickTimer = setInterval(runTvTick, 250);
   };
 
   const exitTvShowcase = () => {
@@ -2824,36 +2852,43 @@
     document.body.classList.remove("tv-showcase-mode");
     if (tvHudBar) tvHudBar.classList.add("is-hidden");
     try { sessionStorage.removeItem("secnotes-tv-showcase"); } catch (_) {}
-    if (tvRafId) { cancelAnimationFrame(tvRafId); tvRafId = null; }
-    if (tvClockInterval) { clearInterval(tvClockInterval); tvClockInterval = null; }
+    if (tvTickTimer) { clearInterval(tvTickTimer); tvTickTimer = null; }
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
+    [...kevHomeItems, ...cvssHomeItems].forEach((el) => el.classList.remove("tv-page-hidden"));
     if (tvPrevKevMode) {
       activeKevMode = tvPrevKevMode;
       tvPrevKevMode = null;
       applyHomeKevFilters();
     }
-    tvScrollers.forEach((sc) => { sc.el.scrollTop = 0; });
+    if (tvKevPanel) tvKevPanel.scrollTop = 0;
+    if (tvCvssPanel) tvCvssPanel.scrollTop = 0;
   };
+
+  window.addEventListener("resize", () => {
+    if (tvActive) renderTvPages(false);
+  });
 
   document.querySelectorAll("[data-tv-showcase-trigger]").forEach((btn) => {
     btn.addEventListener("click", enterTvShowcase);
   });
   if (tvExitBtn) tvExitBtn.addEventListener("click", exitTvShowcase);
+  if (tvPrevBtn) tvPrevBtn.addEventListener("click", () => stepTvPages(-1));
+  if (tvNextBtn) tvNextBtn.addEventListener("click", () => stepTvPages(1));
   if (tvScrollToggle) {
     tvScrollToggle.addEventListener("click", () => {
       tvPaused = !tvPaused;
       tvScrollToggle.textContent = tvPaused ? "▶ Resume" : "⏸ Pause";
-      if (!tvPaused) {
-        tvScrollers.forEach((sc) => { sc.pos = sc.el.scrollTop; });
-      }
+      tvLastTickTs = performance.now();
     });
   }
   if (tvSpeedToggle) {
     tvSpeedToggle.addEventListener("click", () => {
-      tvSpeedIdx = (tvSpeedIdx + 1) % TV_SPEEDS.length;
-      tvSpeedToggle.textContent = TV_SPEEDS[tvSpeedIdx].label;
+      tvIntervalIdx = (tvIntervalIdx + 1) % TV_INTERVALS.length;
+      tvSpeedToggle.textContent = TV_INTERVALS[tvIntervalIdx].label;
+      tvElapsedMs = 0;
+      if (tvProgressBar) tvProgressBar.style.width = "0%";
     });
   }
   if (tvFullscreenBtn) {
@@ -2868,7 +2903,7 @@
       tvFullscreenBtn.textContent = document.fullscreenElement ? "⛶ Windowed" : "⛶ Fullscreen";
     });
   }
-  if (bootTvShowcase && tvHudBar && tvScrollers.length > 0) {
+  if (bootTvShowcase && tvHudBar && (tvKevPanel || tvCvssPanel)) {
     enterTvShowcase();
   }
 

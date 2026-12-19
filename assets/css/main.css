@@ -5309,22 +5309,40 @@ a.ie-ioc-row:hover {
 
 .tv-hud-bar {
   display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem 0.45rem;
+  margin-bottom: 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-bright);
+  background: var(--bg-elevated, var(--surface));
+}
+.tv-hud-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  padding: 0.55rem 0.9rem;
-  margin-bottom: 0.75rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-bright);
-  background: var(--bg-elevated, var(--surface));
+}
+.tv-flip-progress {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.tv-flip-progress-bar {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--cyan, #38bdf8));
+  transition: width 0.25s linear;
 }
 .tv-hud-left,
 .tv-hud-right,
 .tv-hud-actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 .tv-live-dot {
@@ -5340,6 +5358,10 @@ a.ie-ioc-row:hover {
   0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
   70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
   100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+@keyframes tvCardFlipIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .tv-hud-brand {
   font-size: 0.92rem;
@@ -5364,7 +5386,6 @@ body.tv-showcase-mode .site-header,
 body.tv-showcase-mode .site-footer,
 body.tv-showcase-mode .status-bar,
 body.tv-showcase-mode .infra-legend-bar,
-body.tv-showcase-mode .vendor-radar-strip,
 body.tv-showcase-mode .wire-grid,
 body.tv-showcase-mode .home-content-grid,
 body.tv-showcase-mode .radar-col .section-controls,
@@ -5377,10 +5398,22 @@ body.tv-showcase-mode .flash-controls {
 }
 body.tv-showcase-mode main > .container {
   max-width: 1920px;
-  padding: 0.7rem 1.25rem 0.9rem;
+  padding: 0.65rem 1.25rem 0.85rem;
 }
 body.tv-showcase-mode .flash-banner {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.55rem;
+}
+/* Keep the Affected Vendors summary strip visible & clean in TV Showcase Mode */
+body.tv-showcase-mode .vendor-radar-strip {
+  margin-bottom: 0.7rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 10px;
+}
+body.tv-showcase-mode .tv-page-badge {
+  display: inline-flex !important;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
 }
 body.tv-showcase-mode .radar-grid {
   margin-top: 0;
@@ -5389,44 +5422,50 @@ body.tv-showcase-mode .radar-grid {
   align-items: stretch;
 }
 body.tv-showcase-mode .radar-col .section-head {
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.5rem;
 }
 body.tv-showcase-mode .radar-col .section-title {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
+  width: 100%;
 }
 body.tv-showcase-mode .radar-panel {
-  height: calc(100vh - 155px);
+  height: calc(100vh - 205px);
   max-height: none;
   overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  scroll-behavior: auto;
 }
 body.tv-showcase-mode .radar-panel::-webkit-scrollbar {
   display: none;
 }
+body.tv-showcase-mode .radar-item.tv-page-hidden {
+  display: none !important;
+}
+body.tv-showcase-mode .radar-item:not(.is-hidden):not(.tv-page-hidden) {
+  animation: tvCardFlipIn 0.35s ease;
+}
 body.tv-showcase-mode .radar-item {
-  padding: 0.95rem 1.1rem;
+  padding: 0.85rem 1.05rem;
 }
 body.tv-showcase-mode .kev-cve {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
 }
 body.tv-showcase-mode .radar-item-vendor {
-  font-size: 0.98rem;
-  margin-top: 0.15rem;
+  font-size: 0.94rem;
+  margin-top: 0.12rem;
 }
 body.tv-showcase-mode .radar-item-desc {
-  font-size: 0.92rem;
-  line-height: 1.5;
-  -webkit-line-clamp: 3;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  -webkit-line-clamp: 2;
 }
 body.tv-showcase-mode .vp-vendor-pill,
 body.tv-showcase-mode .vp-product-pill {
-  font-size: 0.76rem;
-  padding: 0.14rem 0.5rem;
+  font-size: 0.75rem;
+  padding: 0.12rem 0.48rem;
 }
 body.tv-showcase-mode .tv-hud-actions {
-  opacity: 0.55;
+  opacity: 0.65;
   transition: opacity 0.2s ease;
 }
 body.tv-showcase-mode .tv-hud-bar:hover .tv-hud-actions,
@@ -5438,6 +5477,6 @@ body.tv-showcase-mode .tv-hud-actions:focus-within {
     overflow: auto;
   }
   body.tv-showcase-mode .radar-panel {
-    height: 62vh;
+    height: auto;
   }
 }
