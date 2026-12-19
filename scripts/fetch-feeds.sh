@@ -85,7 +85,7 @@ for euvd_exp_url in \
           // ""
         ) as $id
       | select($id != "")
-      | ((.dateUpdated // .datePublished // "") | tostring | .[0:10]) as $dt
+      | ((.datePublished // .dateUpdated // "") | tostring | .[0:10]) as $dt
       | ((.enisaIdVendor // [])[0].vendor.name // .assigner // "") as $vend
       | ((.enisaIdProduct // [])[0].product.name // "") as $prod
       | {
@@ -705,7 +705,7 @@ if [ -s "$NCSC_NDJSON" ]; then
   jq -s --arg fetched "$NOW_UTC" --slurpfile kevFile "$DATA_DIR/kev.json" '
     ([$kevFile[0].vulnerabilities[]?.cveID | select(. != null and . != "")]) as $topKevIds
     | unique_by(.url)
-    | map(select((.cveID // "") == "" or (($topKevIds | index(.cveID)) == null)))
+    | map(select((.cveID // "") as $cid | $cid == "" or (($topKevIds | index($cid)) == null)))
     | sort_by(.publishedAt)
     | reverse
     | .[0:24]
