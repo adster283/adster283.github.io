@@ -831,14 +831,16 @@ main {
 /* High-Impact Vulnerability Radar (Home Top Grid) */
 .radar-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
-  align-items: start;
+  align-items: stretch;
   margin-bottom: 2rem;
 }
 
 .radar-col, .wire-col {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .radar-panel {
@@ -846,6 +848,9 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 500px;
 }
 
 .panel-notice {
@@ -855,10 +860,12 @@ main {
   font-family: var(--font-mono);
   font-size: 0.76rem;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .radar-list {
-  max-height: 460px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -990,15 +997,32 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
-  align-items: start;
+  align-items: stretch;
   margin-bottom: 2.25rem;
 }
 
 .home-content-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 1.75rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+.home-content-grid > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-content-grid .feed-list {
+  flex: 1;
+}
+
+.home-content-grid .feed-card-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .home-grid {
@@ -1447,7 +1471,7 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
-  max-height: 440px;
+  height: 440px;
   overflow-y: auto;
 }
 
@@ -4985,4 +5009,89 @@ a.ie-ioc-row:hover {
   font-family: var(--font-mono);
   color: var(--text);
   cursor: pointer;
+}
+
+/* ============================================================================
+   Related / Grouped CVEs, Vendor/Product Suppression, Homepage Alignment
+   & Bulk Device Timeline Export Cards
+   ============================================================================ */
+@media (min-width: 980px) {
+  .radar-col > .section-head,
+  .wire-col > .section-head,
+  .home-content-grid > section > .section-head {
+    min-height: 2.55rem;
+  }
+}
+
+.cd-related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+.cd-related-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.65rem 0.78rem;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.cd-related-item:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.cd-related-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.cd-related-desc {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.kb-related-bar {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.verified-add-bar {
+  padding: 0.75rem 1.15rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+}
+.verified-group-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.35rem 0 0.1rem;
+}
+
+.dev-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+@media (max-width: 520px) {
+  .dev-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.dev-split-card .tool-code-box {
+  max-height: 240px;
+  overflow-y: auto;
 }

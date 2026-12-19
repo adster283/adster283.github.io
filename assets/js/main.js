@@ -498,21 +498,57 @@
     setInterval(updateFreshnessPills, 60000);
   }
 
-  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip + Verified CVE Suppression
+  // 4 & 5. Home: KEV + Critical CVE filters + Cross-Panel Affected Vendor Radar Strip + CVE/Vendor/Product Suppression
   const VERIFIED_CVES_KEY = "secnotes-verified-cves-v1";
-  const getVerifiedCves = () => {
+  const HIDDEN_VENDORS_KEY = "secnotes-hidden-vendors-v1";
+  const HIDDEN_PRODUCTS_KEY = "secnotes-hidden-products-v1";
+  const normSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const readLocalObj = (k) => {
     try {
-      const o = JSON.parse(localStorage.getItem(VERIFIED_CVES_KEY) || "{}");
+      const o = JSON.parse(localStorage.getItem(k) || "{}");
       return o && typeof o === "object" ? o : {};
     } catch (_) { return {}; }
   };
-  const saveVerifiedCves = (m) => {
-    try { localStorage.setItem(VERIFIED_CVES_KEY, JSON.stringify(m)); } catch (_) {}
+  const saveLocalObj = (k, m) => {
+    try { localStorage.setItem(k, JSON.stringify(m)); } catch (_) {}
   };
+  const getVerifiedCves = () => readLocalObj(VERIFIED_CVES_KEY);
+  const saveVerifiedCves = (m) => saveLocalObj(VERIFIED_CVES_KEY, m);
+  const getHiddenVendors = () => readLocalObj(HIDDEN_VENDORS_KEY);
+  const saveHiddenVendors = (m) => saveLocalObj(HIDDEN_VENDORS_KEY, m);
+  const getHiddenProducts = () => readLocalObj(HIDDEN_PRODUCTS_KEY);
+  const saveHiddenProducts = (m) => saveLocalObj(HIDDEN_PRODUCTS_KEY, m);
+
   const getItemCveId = (el) => {
     const link = el.querySelector(".kev-cve");
     const txt = link ? link.textContent.trim().toUpperCase() : "";
     return /^CVE-\d{4}-\d{4,7}$/.test(txt) ? txt : "";
+  };
+
+  const isItemSuppressed = (el, verifiedCves, hiddenVendors, hiddenProducts) => {
+    const cveId = getItemCveId(el);
+    if (cveId && verifiedCves[cveId]) return true;
+    const vKeys = Object.keys(hiddenVendors || {});
+    const pKeys = Object.keys(hiddenProducts || {});
+    if (vKeys.length > 0) {
+      const itemVendorKey = normSlug(el.dataset.vendor || el.dataset.vendorLabel || "");
+      const itemText = `${el.dataset.vendorLabel || ""} ${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
+      for (const vk of vKeys) {
+        const label = String(hiddenVendors[vk]?.label || vk).toLowerCase();
+        if (itemVendorKey && (itemVendorKey === vk || itemVendorKey.includes(vk) || vk.includes(itemVendorKey))) return true;
+        if (label.length >= 3 && itemText.includes(label)) return true;
+      }
+    }
+    if (pKeys.length > 0) {
+      const itemProdKey = normSlug(el.dataset.product || "");
+      const itemText = `${el.dataset.product || ""} ${el.textContent || ""}`.toLowerCase();
+      for (const pk of pKeys) {
+        const label = String(hiddenProducts[pk]?.label || pk).toLowerCase();
+        if (itemProdKey && (itemProdKey === pk || itemProdKey.includes(pk))) return true;
+        if (label.length >= 3 && itemText.includes(label)) return true;
+      }
+    }
+    return false;
   };
 
   const kevModeBtns = document.querySelectorAll("[data-kev-mode]");
@@ -529,22 +565,31 @@
 
   const syncVerifiedPill = () => {
     if (!verifiedHiddenPill) return;
-    const count = Object.keys(getVerifiedCves()).length;
-    if (count > 0) {
-      verifiedHiddenPill.textContent = `✓ ${count} verified hidden · Manage`;
-      verifiedHiddenPill.classList.remove("is-hidden");
+    const cCount = Object.keys(getVerifiedCves()).length;
+    const vCount = Object.keys(getHiddenVendors()).length;
+    const pCount = Object.keys(getHiddenProducts()).length;
+    const total = cCount + vCount + pCount;
+    if (total > 0) {
+      const parts = [];
+      if (vCount) parts.push(`${vCount} vendor${vCount === 1 ? "" : "s"}`);
+      if (pCount) parts.push(`${pCount} product${pCount === 1 ? "" : "s"}`);
+      if (cCount) parts.push(`${cCount} CVE${cCount === 1 ? "" : "s"}`);
+      verifiedHiddenPill.textContent = `✓ ${parts.join(", ")} hidden · Manage`;
+      verifiedHiddenPill.classList.add("active");
     } else {
-      verifiedHiddenPill.classList.add("is-hidden");
+      verifiedHiddenPill.textContent = "🚫 Hide Vendors / CVEs";
+      verifiedHiddenPill.classList.remove("active");
     }
   };
 
   const applyHomeKevFilters = () => {
     if (kevHomeItems.length === 0) return;
     const verified = getVerifiedCves();
+    const hVendors = getHiddenVendors();
+    const hProducts = getHiddenProducts();
     let visible = 0;
     kevHomeItems.forEach((item) => {
-      const cveId = getItemCveId(item);
-      if (cveId && verified[cveId]) {
+      if (isItemSuppressed(item, verified, hVendors, hProducts)) {
         item.classList.add("is-hidden");
         return;
       }
@@ -577,10 +622,11 @@
   const applyHomeCvssFilters = () => {
     if (cvssHomeItems.length === 0) return;
     const verified = getVerifiedCves();
+    const hVendors = getHiddenVendors();
+    const hProducts = getHiddenProducts();
     let visible = 0;
     cvssHomeItems.forEach((item) => {
-      const cveId = getItemCveId(item);
-      if (cveId && verified[cveId]) {
+      if (isItemSuppressed(item, verified, hVendors, hProducts)) {
         item.classList.add("is-hidden");
         return;
       }
@@ -613,7 +659,7 @@
     if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
   };
 
-  // Apply verified CVE suppression on initial load
+  // Apply verified CVE / Vendor / Product suppression on initial load
   if (kevHomeItems.length > 0 || cvssHomeItems.length > 0) {
     syncVerifiedPill();
     applyHomeKevFilters();
@@ -1958,41 +2004,108 @@
     }, 30000);
   }
 
-  // 18. Verified / Suppressed CVEs Archive Modal Manager
+  // 18. Verified / Suppressed CVEs, Vendors & Products Archive Modal Manager
   const verifiedModal = document.getElementById("verified-modal");
   const verifiedListEl = document.getElementById("verified-list");
   const closeVerifiedModal = () => { if (verifiedModal) verifiedModal.classList.remove("open"); };
+  const refreshAllSuppressions = () => {
+    syncVerifiedPill();
+    applyHomeKevFilters();
+    applyHomeCvssFilters();
+    renderVerifiedModal();
+  };
   const renderVerifiedModal = () => {
     if (!verifiedListEl) return;
-    const map = getVerifiedCves();
-    const entries = Object.entries(map).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
-    if (!entries.length) {
-      verifiedListEl.innerHTML = `<div class="metric-dim mono" style="padding:1rem; text-align:center;">No CVEs are currently hidden. Open any CVE deep-dive page and click <strong>✓ Mark Not Vulnerable</strong> to suppress it from your live home dashboard.</div>`;
+    const cveMap = getVerifiedCves();
+    const vendorMap = getHiddenVendors();
+    const prodMap = getHiddenProducts();
+
+    // Update active state on Quick Hide Vendor pills
+    document.querySelectorAll("[data-quick-hide-vendor]").forEach((btn) => {
+      const k = normSlug(btn.dataset.quickHideVendor);
+      btn.classList.toggle("active", Boolean(vendorMap[k]));
+    });
+
+    const vEntries = Object.entries(vendorMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
+    const pEntries = Object.entries(prodMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
+    const cEntries = Object.entries(cveMap).sort((a, b) => Date.parse(b[1]?.at || 0) - Date.parse(a[1]?.at || 0));
+
+    if (!vEntries.length && !pEntries.length && !cEntries.length) {
+      verifiedListEl.innerHTML = `<div class="metric-dim mono" style="padding:1rem; text-align:center;">No vendors, products, or CVEs are hidden yet. Click a vendor pill above (e.g. <strong>Cisco</strong>) or open any CVE overview to mark it as not vulnerable.</div>`;
       return;
     }
-    verifiedListEl.innerHTML = entries.map(([cveId, info]) => `
-      <div class="verified-row">
-        <div class="verified-row-main">
-          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
-            <a class="kev-cve" href="/cve/?id=${encodeURIComponent(cveId)}">${escapeHtml(cveId)}</a>
-            <span class="badge badge-accent">${escapeHtml(info?.reason || "Verified")}</span>
-            ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
-          </div>
-          ${info?.title ? `<div class="metric-dim" style="font-size:0.78rem; margin-top:0.2rem;">${escapeHtml(info.title)}</div>` : ""}
-        </div>
-        <button type="button" class="mini-tab" data-restore-cve="${escapeHtml(cveId)}">↩ Restore</button>
-      </div>
-    `).join("");
 
+    const blocks = [];
+    if (vEntries.length) {
+      blocks.push(`<div class="verified-group-head mono">🚫 Hidden Vendors (${vEntries.length})</div>` + vEntries.map(([k, info]) => `
+        <div class="verified-row">
+          <div class="verified-row-main">
+            <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+              <strong>${escapeHtml(info?.label || k)}</strong>
+              <span class="badge badge-warn">VENDOR EXCLUDED</span>
+              ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
+            </div>
+            <div class="metric-dim" style="font-size:0.76rem; margin-top:0.15rem;">${escapeHtml(info?.reason || "Vendor not in our environment")}</div>
+          </div>
+          <button type="button" class="mini-tab" data-restore-vendor="${escapeHtml(k)}">↩ Unhide</button>
+        </div>
+      `).join(""));
+    }
+    if (pEntries.length) {
+      blocks.push(`<div class="verified-group-head mono">🚫 Hidden Products (${pEntries.length})</div>` + pEntries.map(([k, info]) => `
+        <div class="verified-row">
+          <div class="verified-row-main">
+            <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+              <strong>${escapeHtml(info?.label || k)}</strong>
+              <span class="badge badge-cyan">PRODUCT EXCLUDED</span>
+              ${info?.vendor ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(info.vendor)}</span>` : ""}
+            </div>
+            <div class="metric-dim" style="font-size:0.76rem; margin-top:0.15rem;">${escapeHtml(info?.reason || "Product not in our environment")}</div>
+          </div>
+          <button type="button" class="mini-tab" data-restore-product="${escapeHtml(k)}">↩ Unhide</button>
+        </div>
+      `).join(""));
+    }
+    if (cEntries.length) {
+      blocks.push(`<div class="verified-group-head mono">✓ Verified / Hidden CVEs (${cEntries.length})</div>` + cEntries.map(([cveId, info]) => `
+        <div class="verified-row">
+          <div class="verified-row-main">
+            <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+              <a class="kev-cve" href="/cve/?id=${encodeURIComponent(cveId)}">${escapeHtml(cveId)}</a>
+              <span class="badge badge-accent">${escapeHtml(info?.reason || "Verified")}</span>
+              ${info?.at ? `<span class="metric-dim mono" style="font-size:0.72rem;">${escapeHtml(String(info.at).slice(0, 10))}</span>` : ""}
+            </div>
+            ${info?.title ? `<div class="metric-dim" style="font-size:0.78rem; margin-top:0.2rem;">${escapeHtml(info.title)}</div>` : ""}
+          </div>
+          <button type="button" class="mini-tab" data-restore-cve="${escapeHtml(cveId)}">↩ Restore</button>
+        </div>
+      `).join(""));
+    }
+
+    verifiedListEl.innerHTML = blocks.join("");
+
+    verifiedListEl.querySelectorAll("[data-restore-vendor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cur = getHiddenVendors();
+        delete cur[btn.dataset.restoreVendor];
+        saveHiddenVendors(cur);
+        refreshAllSuppressions();
+      });
+    });
+    verifiedListEl.querySelectorAll("[data-restore-product]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cur = getHiddenProducts();
+        delete cur[btn.dataset.restoreProduct];
+        saveHiddenProducts(cur);
+        refreshAllSuppressions();
+      });
+    });
     verifiedListEl.querySelectorAll("[data-restore-cve]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const cur = getVerifiedCves();
         delete cur[btn.dataset.restoreCve];
         saveVerifiedCves(cur);
-        syncVerifiedPill();
-        applyHomeKevFilters();
-        applyHomeCvssFilters();
-        renderVerifiedModal();
+        refreshAllSuppressions();
       });
     });
   };
@@ -2006,23 +2119,57 @@
     if (vClose) vClose.addEventListener("click", closeVerifiedModal);
     verifiedModal.addEventListener("click", (e) => { if (e.target === verifiedModal) closeVerifiedModal(); });
 
+    const vAddBtn = document.getElementById("verified-add-btn");
+    const vAddInput = document.getElementById("verified-add-input");
+    const vAddKind = document.getElementById("verified-add-kind");
+    const handleAddExclusion = () => {
+      const raw = String(vAddInput?.value || "").trim();
+      const key = normSlug(raw);
+      if (!raw || !key) return;
+      if (vAddKind && vAddKind.value === "product") {
+        const cur = getHiddenProducts();
+        cur[key] = { label: raw, reason: "Product not in our environment", at: new Date().toISOString() };
+        saveHiddenProducts(cur);
+      } else {
+        const cur = getHiddenVendors();
+        cur[key] = { label: raw, reason: "Vendor not in our environment", at: new Date().toISOString() };
+        saveHiddenVendors(cur);
+      }
+      if (vAddInput) vAddInput.value = "";
+      refreshAllSuppressions();
+    };
+    if (vAddBtn) vAddBtn.addEventListener("click", handleAddExclusion);
+    if (vAddInput) vAddInput.addEventListener("keydown", (e) => { if (e.key === "Enter") handleAddExclusion(); });
+
+    document.querySelectorAll("[data-quick-hide-vendor]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const label = btn.dataset.quickHideVendor;
+        const k = normSlug(label);
+        const cur = getHiddenVendors();
+        if (cur[k]) delete cur[k];
+        else cur[k] = { label, reason: "Vendor not in our environment", at: new Date().toISOString() };
+        saveHiddenVendors(cur);
+        refreshAllSuppressions();
+      });
+    });
+
     const vRestoreAll = document.getElementById("verified-restore-all");
     if (vRestoreAll) {
       vRestoreAll.addEventListener("click", () => {
         saveVerifiedCves({});
-        syncVerifiedPill();
-        applyHomeKevFilters();
-        applyHomeCvssFilters();
-        renderVerifiedModal();
+        saveHiddenVendors({});
+        saveHiddenProducts({});
+        refreshAllSuppressions();
       });
     }
     const vExport = document.getElementById("verified-export");
     if (vExport) {
       vExport.addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(getVerifiedCves(), null, 2)], { type: "application/json" });
+        const payload = { cves: getVerifiedCves(), vendors: getHiddenVendors(), products: getHiddenProducts() };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = "secnotes-verified-cves.json";
+        a.download = "secnotes-exclusions.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       });
@@ -2037,21 +2184,35 @@
         try {
           const parsed = JSON.parse(await file.text());
           if (parsed && typeof parsed === "object") {
-            const cur = getVerifiedCves();
-            Object.entries(parsed).forEach(([k, v]) => {
+            const cvesSrc = parsed.cves && typeof parsed.cves === "object" ? parsed.cves : parsed;
+            const curC = getVerifiedCves();
+            Object.entries(cvesSrc).forEach(([k, v]) => {
               if (/^CVE-\d{4}-\d{4,7}$/i.test(k) && v && typeof v === "object") {
-                cur[k.toUpperCase()] = {
+                curC[k.toUpperCase()] = {
                   reason: String(v.reason || "Imported Verified").slice(0, 80),
                   title: String(v.title || "").slice(0, 120),
                   at: String(v.at || new Date().toISOString())
                 };
               }
             });
-            saveVerifiedCves(cur);
-            syncVerifiedPill();
-            applyHomeKevFilters();
-            applyHomeCvssFilters();
-            renderVerifiedModal();
+            saveVerifiedCves(curC);
+            if (parsed.vendors && typeof parsed.vendors === "object") {
+              const curV = getHiddenVendors();
+              Object.entries(parsed.vendors).forEach(([k, v]) => {
+                const nk = normSlug(k);
+                if (nk && v && typeof v === "object") curV[nk] = { label: String(v.label || k).slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || new Date().toISOString()) };
+              });
+              saveHiddenVendors(curV);
+            }
+            if (parsed.products && typeof parsed.products === "object") {
+              const curP = getHiddenProducts();
+              Object.entries(parsed.products).forEach(([k, v]) => {
+                const nk = normSlug(k);
+                if (nk && v && typeof v === "object") curP[nk] = { label: String(v.label || k).slice(0, 60), vendor: String(v.vendor || "").slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || new Date().toISOString()) };
+              });
+              saveHiddenProducts(curP);
+            }
+            refreshAllSuppressions();
           }
         } catch (_) {}
         vImportFile.value = "";

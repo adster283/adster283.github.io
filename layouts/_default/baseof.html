@@ -182,16 +182,40 @@
     </div>
   </div>
 
-  <!-- Verified / Suppressed CVEs Archive Modal -->
-  <div id="verified-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Verified and hidden CVEs">
+  <!-- Verified / Suppressed CVEs, Vendors & Products Archive Modal -->
+  <div id="verified-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Verified and hidden CVEs, vendors and products">
     <div class="search-dialog hunt-picker-dialog">
       <div class="hunt-picker-head">
         <div>
-          <span class="badge badge-accent">✓ VERIFIED / NOT VULNERABLE ARCHIVE</span>
-          <h3 class="hunt-picker-title">Hidden Dashboard CVEs</h3>
-          <p class="hunt-picker-sub">Stored locally in this browser's cache only (clearing cache or switching devices resets this list). Hidden CVEs remain 100% searchable via <kbd>⌘K</kbd>.</p>
+          <span class="badge badge-accent">✓ NOT VULNERABLE / ENVIRONMENT EXCLUSIONS</span>
+          <h3 class="hunt-picker-title">Hidden CVEs, Vendors &amp; Products</h3>
+          <p class="hunt-picker-sub">Filter out vendors or products you don't run (e.g. Cisco, Oracle, WordPress) and specific verified CVEs. Stored locally in browser cache only; everything remains 100% searchable via <kbd>⌘K</kbd>.</p>
         </div>
         <button type="button" id="verified-close" class="icon-btn" aria-label="Close">×</button>
+      </div>
+      <div class="verified-add-bar">
+        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+          <select id="verified-add-kind" class="tool-select" style="width:auto; padding:0.32rem 0.55rem; font-size:0.78rem;">
+            <option value="vendor">Hide Vendor</option>
+            <option value="product">Hide Product</option>
+          </select>
+          <input type="text" id="verified-add-input" class="tool-input mono" style="flex:1; min-width:170px; padding:0.32rem 0.6rem; font-size:0.78rem;" placeholder="e.g. Cisco, Oracle, WordPress, Adobe..." autocomplete="off">
+          <button type="button" id="verified-add-btn" class="btn-solid" style="padding:0.32rem 0.72rem; font-size:0.76rem;">+ Hide from Radar</button>
+        </div>
+        <div class="cve-quick-chips" style="margin-top:0.5rem;" id="verified-quick-vendors">
+          <span class="metric-dim mono" style="font-size:0.72rem;">Quick Hide Vendor:</span>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Cisco">Cisco</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Fortinet">Fortinet</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Palo Alto">Palo Alto</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Ivanti">Ivanti</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Citrix">Citrix</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="VMware">VMware</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Oracle">Oracle</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Adobe">Adobe</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Apple">Apple</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="Atlassian">Atlassian</button>
+          <button type="button" class="mini-tab" data-quick-hide-vendor="WordPress">WordPress</button>
+        </div>
       </div>
       <div id="verified-list" class="verified-list"></div>
       <div class="verified-modal-footer">

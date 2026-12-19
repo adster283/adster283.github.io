@@ -41,6 +41,7 @@
         <button type="button" class="mini-tab active" data-target="cve">⚡ CVE(s) / Advisory</button>
         <button type="button" class="mini-tab" data-target="tech">💻 Software / Tech</button>
         <button type="button" class="mini-tab" data-target="ioc">🎯 IOCs Only</button>
+        <button type="button" class="mini-tab" data-target="device-export">🖥 Bulk Device Export (AI)</button>
       </div>
     </div>
 
@@ -142,6 +143,49 @@
       </div>
     </div>
 
+    <!-- TARGET D: BULK DEVICE TIMELINE EXPORT (AI / COPILOT READY) -->
+    <div id="kb-panel-device-export" class="is-hidden" style="margin-top:0.75rem;">
+      <div class="builder-tech-grid">
+        <div>
+          <label for="kb-dev-name" class="mono builder-field-label">Compromised Device Name (100% local)</label>
+          <input type="text" id="kb-dev-name" class="tool-input mono" placeholder="e.g. WKSTN-FIN-042" value="WKSTN-001" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label for="kb-dev-start" class="mono builder-field-label">Optional Exact Start UTC (blank = Lookback)</label>
+          <input type="text" id="kb-dev-start" class="tool-input mono" placeholder="2026-12-18T00:00:00Z" autocomplete="off">
+        </div>
+        <div>
+          <label for="kb-dev-end" class="mono builder-field-label">Optional Exact End UTC (blank = now())</label>
+          <input type="text" id="kb-dev-end" class="tool-input mono" placeholder="2026-12-19T00:00:00Z" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="builder-enhancements" style="margin-top:0.65rem;">
+        <span class="mono tpl-ctrl-label" style="margin-right:0.2rem;">TABLES:</span>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceProcessEvents" checked> Process</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceFileEvents" checked> File</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceNetworkEvents" checked> Network</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceLogonEvents" checked> Logons</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceRegistryEvents" checked> Registry</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="DeviceImageLoadEvents" checked> Image Loads</label>
+        <label class="enh-check"><input type="checkbox" data-dev-tbl="AlertInfo" checked> Alerts</label>
+      </div>
+
+      <div style="margin-top:0.65rem; display:flex; gap:0.55rem; align-items:center; flex-wrap:wrap; justify-content:space-between;">
+        <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+          <div class="mini-tabs" role="group" aria-label="Device export format">
+            <button type="button" class="mini-tab active" data-dev-format="unified" title="Single normalized timeline CSV across all selected tables">📊 Unified AI Timeline (1 CSV)</button>
+            <button type="button" class="mini-tab" data-dev-format="split" title="Separate full-column KQL query per table to avoid Defender 10k row caps">📦 Per-Table Full Dumps (Split)</button>
+          </div>
+          <label class="enh-check" style="margin-left:0.2rem;"><input type="checkbox" id="kb-dev-exact"> Exact hostname match (<code>=~</code>)</label>
+        </div>
+        <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+          <button type="button" id="kb-dev-copy-ai-prompt" class="btn-outline" style="padding:0.34rem 0.72rem; font-size:0.78rem;" title="Copy a ready-to-paste SOC DFIR prompt to feed alongside your exported CSVs into Copilot / AI">🤖 Copy AI / Copilot Prompt</button>
+          <button type="button" id="kb-dev-build" class="btn-solid" style="padding:0.34rem 0.8rem; font-size:0.78rem;">🖥 Generate Export KQL</button>
+        </div>
+      </div>
+    </div>
+
     <!-- STEP 2: PLATFORM, TENANCY, OUTPUT DETAIL & ENHANCEMENTS -->
     <div class="builder-controls-panel">
       <div class="builder-controls-row">
@@ -214,6 +258,9 @@
       <pre class="builder-code"><code id="kb-code-preview"></code></pre>
     </div>
   </div>
+
+  <!-- Per-Table Split Export Cards (shown in Bulk Device Export -> Split mode) -->
+  <div id="kb-dev-split-wrap" class="dev-split-grid is-hidden"></div>
 
   <!-- Optional Collapsed Drawer: Merge extra IOCs into CVE/Tech queries -->
   <details class="cve-extra-drawer" id="kb-extra-drawer">

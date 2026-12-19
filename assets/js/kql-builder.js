@@ -145,13 +145,19 @@
   };
 
   const state = {
-    target: "cve",        // "cve" | "tech" | "ioc"
+    target: "cve",        // "cve" | "tech" | "ioc" | "device-export"
     cves: [],
     techPreset: "web-hosting-all",
     techSoftware: [],
     techBinaries: [],
     techAlerts: [],
     techLabel: "Web-Hosting",
+    devName: "WKSTN-001",
+    devStart: "",
+    devEnd: "",
+    devExact: false,
+    devFormat: "unified", // "unified" | "split"
+    devTables: ["DeviceProcessEvents", "DeviceFileEvents", "DeviceNetworkEvents", "DeviceLogonEvents", "DeviceRegistryEvents", "DeviceImageLoadEvents", "AlertInfo"],
     platform: "xdr",      // "xdr" | "sentinel"
     tenant: "single",     // "single" | "multi"
     detail: "summary",    // "quick" | "summary" | "full"
@@ -315,6 +321,8 @@
         u.searchParams.set("tech", state.techPreset || "custom");
       } else if (state.target === "ioc") {
         u.searchParams.set("mode", "ioc");
+      } else if (state.target === "device-export") {
+        u.searchParams.set("mode", "device-export");
       }
       u.searchParams.set("platform", state.platform);
       u.searchParams.set("tenant", state.tenant);
@@ -335,6 +343,235 @@
       ? (isSentinel ? "TenantId" : 'column_ifexists("TenantName", column_ifexists("TenantId", ""))')
       : "";
     const platLabel = `${isSentinel ? "Microsoft Sentinel (TimeGenerated)" : "Defender XDR Advanced Hunting (Timestamp)"} | ${isMulti ? "Multi-Tenant" : "Single-Tenant"} | Detail: ${state.detail}`;
+
+    // --------------------------------------------------------------------------
+    // TARGET D: BULK DEVICE TIMELINE EXPORT (AI / COPILOT READY)
+    // --------------------------------------------------------------------------
+    if (state.target === "device-export") {
+      const dev = String(state.devName || "").trim() || "WKSTN-001";
+      const op = state.devExact ? "=~" : "has";
+      const safeDev = escKql(dev);
+      const startExpr = state.devStart.trim() ? `datetime(${state.devStart.trim()})` : `ago(${state.lookback})`;
+      const endExpr = state.devEnd.trim() ? `datetime(${state.devEnd.trim()})` : `now()`;
+      const tCol = isMulti ? `Tenancy = ${tenantExpr}, ` : "";
+      const selected = state.devTables.length ? state.devTables : ["DeviceProcessEvents", "DeviceFileEvents", "DeviceNetworkEvents"];
+      const slug = dev.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32);
+      lastFilename = `${slug}-Bulk-Timeline-${state.devFormat}.kql`;
+
+      const splitDefs = {
+        DeviceProcessEvents: {
+          title: "1. DeviceProcessEvents (Processes & Command Lines)",
+          kql: [
+            `// Bulk Export: DeviceProcessEvents for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceProcessEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, AccountDomain, AccountName, FileName, FolderPath, ProcessCommandLine, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceProcessEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceProcessEvents", ActionType,`,
+            `              Actor = AccountName, Target = strcat(InitiatingProcessFileName, " -> ", FileName),`,
+            `              Detail = substring(ProcessCommandLine, 0, 350), RemoteOrHash = SHA256`
+          ].join("\n")
+        },
+        DeviceFileEvents: {
+          title: "2. DeviceFileEvents (File Drops, Renames, Deletes & Hashes)",
+          kql: [
+            `// Bulk Export: DeviceFileEvents for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceFileEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, FileName, FolderPath, FileSize, SHA256, FileOriginUrl, FileOriginReferrerUrl, InitiatingProcessFileName, InitiatingProcessAccountName, InitiatingProcessCommandLine`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceFileEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceFileEvents", ActionType,`,
+            `              Actor = InitiatingProcessAccountName, Target = strcat(FolderPath, "\\\\", FileName),`,
+            `              Detail = strcat("Proc: ", InitiatingProcessFileName, " | Size: ", tostring(FileSize), iff(isnotempty(FileOriginUrl), strcat(" | Origin: ", FileOriginUrl), "")), RemoteOrHash = SHA256`
+          ].join("\n")
+        },
+        DeviceNetworkEvents: {
+          title: "3. DeviceNetworkEvents (Inbound/Outbound IPs, URLs & Ports)",
+          kql: [
+            `// Bulk Export: DeviceNetworkEvents for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceNetworkEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, RemoteIP, RemoteIPType, RemotePort, RemoteUrl, LocalIP, LocalPort, Protocol, InitiatingProcessFileName, InitiatingProcessAccountName, InitiatingProcessCommandLine`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceNetworkEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceNetworkEvents", ActionType,`,
+            `              Actor = InitiatingProcessAccountName, Target = strcat(InitiatingProcessFileName, " -> ", RemoteIP, ":", tostring(RemotePort)),`,
+            `              Detail = strcat("Type: ", RemoteIPType, iff(isnotempty(RemoteUrl), strcat(" | Url: ", RemoteUrl), ""), " | LocalPort: ", tostring(LocalPort)), RemoteOrHash = RemoteIP`
+          ].join("\n")
+        },
+        DeviceLogonEvents: {
+          title: "4. DeviceLogonEvents (Interactive, RDP, Network & Failed Logons)",
+          kql: [
+            `// Bulk Export: DeviceLogonEvents for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceLogonEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, LogonType, AccountDomain, AccountName, RemoteIP, RemoteDeviceName, Protocol, FailureReason, InitiatingProcessFileName`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceLogonEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceLogonEvents", ActionType = strcat(ActionType, "/", LogonType),`,
+            `              Actor = strcat(AccountDomain, "\\\\", AccountName), Target = coalesce(RemoteDeviceName, DeviceName),`,
+            `              Detail = strcat("Protocol: ", Protocol, " | Failure: ", FailureReason, " | Proc: ", InitiatingProcessFileName), RemoteOrHash = RemoteIP`
+          ].join("\n")
+        },
+        DeviceRegistryEvents: {
+          title: "5. DeviceRegistryEvents (Persistence, Services & Config Changes)",
+          kql: [
+            `// Bulk Export: DeviceRegistryEvents for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceRegistryEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, RegistryKey, RegistryValueName, RegistryValueData, PreviousRegistryValueData, InitiatingProcessFileName, InitiatingProcessAccountName`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceRegistryEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceRegistryEvents", ActionType,`,
+            `              Actor = InitiatingProcessAccountName, Target = strcat(RegistryKey, "\\\\", RegistryValueName),`,
+            `              Detail = strcat("Data: ", substring(RegistryValueData, 0, 220), " | Proc: ", InitiatingProcessFileName), RemoteOrHash = ""`
+          ].join("\n")
+        },
+        DeviceImageLoadEvents: {
+          title: "6. DeviceImageLoadEvents (Non-System32 DLL & Driver Loads)",
+          kql: [
+            `// Bulk Export: DeviceImageLoadEvents (Non-System32 DLL Sideloads) for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `DeviceImageLoadEvents`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| where not(FolderPath has_any ("\\\\Windows\\\\System32", "\\\\Windows\\\\SysWOW64", "\\\\Windows\\\\WinSxS"))`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, ActionType, FileName, FolderPath, SHA256, InitiatingProcessFileName, InitiatingProcessAccountName`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    DeviceImageLoadEvents`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | where not(FolderPath has_any ("\\\\Windows\\\\System32", "\\\\Windows\\\\SysWOW64", "\\\\Windows\\\\WinSxS"))`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "DeviceImageLoadEvents", ActionType,`,
+            `              Actor = InitiatingProcessAccountName, Target = strcat(InitiatingProcessFileName, " loaded ", FileName),`,
+            `              Detail = FolderPath, RemoteOrHash = SHA256`
+          ].join("\n")
+        },
+        AlertInfo: {
+          title: "7. AlertInfo + AlertEvidence (Defender Alerts on Host)",
+          kql: [
+            `// Bulk Export: Defender Alerts for ${dev}`,
+            `let TargetDevice = "${safeDev}";`,
+            `let StartTime = ${startExpr};`,
+            `let EndTime = ${endExpr};`,
+            `AlertEvidence`,
+            `| where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `| join kind=inner (AlertInfo | where ${tsCol} between (StartTime .. EndTime) | project AlertId, Title, Severity, Category, AttackTechniques) on AlertId`,
+            `| project EventTime = ${tsCol}, ${tCol}DeviceName, AlertId, Severity, Category, Title, AttackTechniques, EntityType, FileName, RemoteIP, SHA256, AccountName`,
+            `| order by EventTime asc`
+          ].join("\n"),
+          unifiedLeg: [
+            `    AlertEvidence`,
+            `    | where ${tsCol} between (StartTime .. EndTime) and DeviceName ${op} TargetDevice`,
+            `    | join kind=inner (AlertInfo | where ${tsCol} between (StartTime .. EndTime) | project AlertId, Title, Severity, Category) on AlertId`,
+            `    | project EventTime = ${tsCol}, ${tCol}Table = "AlertInfo", ActionType = Severity,`,
+            `              Actor = AccountName, Target = Title,`,
+            `              Detail = strcat("Category: ", Category, " | AlertId: ", AlertId), RemoteOrHash = coalesce(RemoteIP, SHA256, "")`
+          ].join("\n")
+        }
+      };
+
+      const splitWrap = $("kb-dev-split-wrap");
+      if (splitWrap) {
+        if (state.devFormat === "split") {
+          splitWrap.classList.remove("is-hidden");
+          splitWrap.innerHTML = selected.map((tbl) => {
+            const def = splitDefs[tbl];
+            if (!def) return "";
+            return `
+              <div class="tool-section-card dev-split-card">
+                <div class="tool-section-head">
+                  <h4 style="margin:0;">${escHtml(def.title)}</h4>
+                  <div style="display:flex; gap:0.35rem;">
+                    <button type="button" class="btn-solid" style="padding:0.22rem 0.6rem; font-size:0.74rem;" data-copy-split="${escHtml(tbl)}">⎘ Copy KQL</button>
+                    <button type="button" class="btn-outline" style="padding:0.22rem 0.6rem; font-size:0.74rem;" data-dl-split="${escHtml(tbl)}">↓ .kql</button>
+                  </div>
+                </div>
+                <pre class="builder-code tool-code-box" style="margin-top:0.5rem;"><code>${highlightKql(def.kql)}</code></pre>
+              </div>
+            `;
+          }).join("");
+          splitWrap.querySelectorAll("[data-copy-split]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const def = splitDefs[btn.dataset.copySplit];
+              if (!def) return;
+              try {
+                await navigator.clipboard.writeText(def.kql);
+                const orig = btn.textContent;
+                btn.textContent = "✓ Copied!";
+                setTimeout(() => { btn.textContent = orig; }, 1400);
+              } catch (_) {}
+            });
+          });
+          splitWrap.querySelectorAll("[data-dl-split]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const def = splitDefs[btn.dataset.dlSplit];
+              if (!def) return;
+              const blob = new Blob([def.kql], { type: "text/plain;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `${slug}-${btn.dataset.dlSplit}.kql`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            });
+          });
+        } else {
+          splitWrap.classList.add("is-hidden");
+          splitWrap.innerHTML = "";
+        }
+      }
+
+      if (state.devFormat === "split") {
+        return selected.map((tbl) => splitDefs[tbl] ? splitDefs[tbl].kql : "").filter(Boolean).join("\n\n// ==========================================================================\n\n");
+      }
+
+      const legs = selected.map((tbl) => splitDefs[tbl]?.unifiedLeg).filter(Boolean);
+      return [
+        `// Name: Bulk-Device-Timeline-Export-AI-Ready (${dev})`,
+        `// Purpose: Chronological multi-table telemetry export ready to save as CSV and feed into Copilot / AI.`,
+        `// Platform: ${platLabel} | Tables: ${selected.join(", ")}`,
+        `// *************************************************************************`,
+        `let TargetDevice = "${safeDev}";`,
+        `let StartTime = ${startExpr};`,
+        `let EndTime = ${endExpr};`,
+        legs.length > 1 ? `union\n${legs.map((l) => `(\n${l}\n)`).join(",\n")}` : (legs[0] || "").replace(/^    /gm, ""),
+        `| order by EventTime asc`
+      ].join("\n");
+    }
 
     // --------------------------------------------------------------------------
     // TARGET C: PURE IOC HUNT ONLY
@@ -786,14 +1023,47 @@
       ? `<div class="metric-dim mono" style="font-size:0.76rem; margin-top:0.45rem;"><strong>Affected / Fixed Versions:</strong> ${escHtml(i.fixedSummary.slice(0, 4).join(" · "))}</div>`
       : "";
 
+    const missingRelated = (i.relatedCves || []).filter((r) => r && r.cve && !state.cves.includes(r.cve)).slice(0, 12);
+    const sameWaveCount = missingRelated.filter((r) => r.relation === "Same Advisory" || r.relation === "Mentioned in Record" || r.relation === "Same Release Wave").length;
+    const relatedHtml = missingRelated.length > 0
+      ? `
+        <div class="kb-related-bar">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span class="mono" style="font-size:0.76rem;">
+              <strong>🔗 ${missingRelated.length} Related / Grouped CVE${missingRelated.length === 1 ? "" : "s"} detected</strong>${sameWaveCount > 0 ? ` (${sameWaveCount} from same advisory/release wave)` : ""}:
+            </span>
+            <button type="button" id="kb-add-all-related" class="btn-solid" style="padding:0.24rem 0.65rem; font-size:0.74rem;">⚡ Add All ${Math.min(missingRelated.length, Math.max(0, MAX_BULK_CVES - state.cves.length))} Related CVEs to Query</button>
+          </div>
+          <div class="cve-quick-chips" style="margin-top:0.4rem;">
+            ${missingRelated.map((r) => `<button type="button" class="mini-tab" data-add-rel-cve="${escHtml(r.cve)}" title="${escHtml(r.relation)}${r.cvssScore != null ? ` · CVSS ${r.cvssScore.toFixed(1)}` : ""}${r.summary ? ` — ${r.summary}` : ""}">+ ${escHtml(r.cve)} <span class="metric-dim" style="font-size:0.68rem;">${escHtml(r.relation === "Same Advisory" ? "Advisory" : r.relation === "Same Release Wave" ? "Wave" : r.relation === "Mentioned in Record" ? "Ref" : "Product")}</span></button>`).join("")}
+          </div>
+        </div>
+      `
+      : "";
+
     card.innerHTML = `
       <div class="cve-intel-top">
         <div class="cve-intel-badges">${badges}</div>
         <div class="metric-dim mono" style="font-size:0.74rem;">Sources: ${escHtml((i.sources || []).join(", ") || "Local")}</div>
       </div>
       ${fixedHtml}
+      ${relatedHtml}
     `;
     card.classList.remove("is-hidden");
+
+    const addAllBtn = $("kb-add-all-related");
+    if (addAllBtn && missingRelated.length > 0) {
+      addAllBtn.addEventListener("click", () => {
+        const mergedList = uniq([...state.cves, ...missingRelated.map((r) => r.cve)]).slice(0, MAX_BULK_CVES);
+        generateForCveInput(mergedList.join(", "));
+      });
+    }
+    card.querySelectorAll("[data-add-rel-cve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mergedList = uniq([...state.cves, btn.dataset.addRelCve]).slice(0, MAX_BULK_CVES);
+        generateForCveInput(mergedList.join(", "));
+      });
+    });
 
     if (pivots && state.cves.length === 1) {
       const c = encodeURIComponent(state.cves[0]);
@@ -812,7 +1082,7 @@
   const fetchSingleCveIntel = async (cve, iocDb) => {
     const out = {
       cve, ips: [], domains: [], hashes: [], nucleiPaths: [],
-      software: [], binaries: [], fixedSummary: [], sources: [], epss: null
+      software: [], binaries: [], fixedSummary: [], relatedCves: [], sources: [], epss: null
     };
     const baked = iocDb && iocDb.cves ? iocDb.cves[cve] : null;
     if (baked) {
@@ -841,6 +1111,7 @@
       out.software.push(...derived.software);
       out.binaries.push(...derived.binaries);
       out.fixedSummary.push(...derived.fixedSummary);
+      if (Array.isArray(d.relatedCves)) out.relatedCves.push(...d.relatedCves);
       out.sources.push(...(d.sources || ["Live Worker"]));
     }
 
@@ -887,6 +1158,10 @@
       const results = await Promise.all(cves.map((c) => fetchSingleCveIntel(c, iocDb)));
       if (reqId !== activeRequestId) return;
 
+      const relById = new Map();
+      results.flatMap((r) => r.relatedCves || []).forEach((rel) => {
+        if (rel && rel.cve && !relById.has(rel.cve)) relById.set(rel.cve, rel);
+      });
       const merged = {
         cves,
         ips: uniq(results.flatMap((r) => r.ips)),
@@ -896,6 +1171,7 @@
         software: uniq(results.flatMap((r) => r.software)).slice(0, 14),
         binaries: uniq(results.flatMap((r) => r.binaries)).slice(0, 14),
         fixedSummary: uniq(results.flatMap((r) => r.fixedSummary)).slice(0, 8),
+        relatedCves: Array.from(relById.values()).slice(0, 15),
         sources: uniq(results.flatMap((r) => r.sources)),
         epssMax: results.reduce((mx, r) => (r.epss != null && (mx == null || r.epss > mx) ? r.epss : mx), null)
       };
@@ -930,8 +1206,12 @@
     $("kb-panel-cve").classList.toggle("is-hidden", target !== "cve");
     $("kb-panel-tech").classList.toggle("is-hidden", target !== "tech");
     $("kb-panel-ioc").classList.toggle("is-hidden", target !== "ioc");
-    $("kb-enhancements").classList.toggle("is-hidden", target === "ioc");
-    $("kb-extra-drawer").classList.toggle("is-hidden", target === "ioc");
+    const devPanel = $("kb-panel-device-export");
+    if (devPanel) devPanel.classList.toggle("is-hidden", target !== "device-export");
+    const splitWrap = $("kb-dev-split-wrap");
+    if (splitWrap && target !== "device-export") splitWrap.classList.add("is-hidden");
+    $("kb-enhancements").classList.toggle("is-hidden", target === "ioc" || target === "device-export");
+    $("kb-extra-drawer").classList.toggle("is-hidden", target === "ioc" || target === "device-export");
     renderIntelCard();
     renderOutput();
   };
@@ -986,6 +1266,62 @@
     if (total === 0) $("kb-ioc-only-status").textContent = "No public IPs, domains, URLs, or hashes detected.";
     renderOutput();
   });
+
+  // Bulk Device Export (AI / Copilot Timeline) Controls
+  const syncDevInputs = () => {
+    state.devName = ($("kb-dev-name")?.value || "").trim() || "WKSTN-001";
+    state.devStart = ($("kb-dev-start")?.value || "").trim();
+    state.devEnd = ($("kb-dev-end")?.value || "").trim();
+    state.devExact = Boolean($("kb-dev-exact")?.checked);
+    state.devTables = Array.from(document.querySelectorAll("[data-dev-tbl]:checked")).map((c) => c.dataset.devTbl);
+  };
+  if ($("kb-dev-build")) {
+    $("kb-dev-build").addEventListener("click", () => { syncDevInputs(); renderOutput(); });
+  }
+  ["kb-dev-name", "kb-dev-start", "kb-dev-end"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("keydown", (e) => { if (e.key === "Enter") { syncDevInputs(); renderOutput(); } });
+  });
+  if ($("kb-dev-exact")) {
+    $("kb-dev-exact").addEventListener("change", () => { syncDevInputs(); renderOutput(); });
+  }
+  document.querySelectorAll("[data-dev-tbl]").forEach((cb) => {
+    cb.addEventListener("change", () => { syncDevInputs(); renderOutput(); });
+  });
+  document.querySelectorAll("[data-dev-format]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-dev-format]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.devFormat = btn.dataset.devFormat || "unified";
+      syncDevInputs();
+      renderOutput();
+    });
+  });
+  if ($("kb-dev-copy-ai-prompt")) {
+    $("kb-dev-copy-ai-prompt").addEventListener("click", async () => {
+      syncDevInputs();
+      const windowDesc = state.devStart ? `${state.devStart} to ${state.devEnd || "now"}` : `last ${state.lookback}`;
+      const promptText = [
+        `You are a Senior SOC / DFIR Incident Responder analyzing exported Microsoft Defender XDR telemetry CSV(s) for potentially compromised host "${state.devName}" (timeframe: ${windowDesc}).`,
+        ``,
+        `Please analyze the attached CSV log(s) and produce:`,
+        `1. **Executive Summary** — Is this host likely compromised? What happened in 3-5 sentences?`,
+        `2. **Chronological Attack Timeline (UTC)** — Step-by-step table (Timestamp | Table/Source | Actor/Process | Action | Significance) linking initial access, execution, persistence, credential access, lateral movement, and C2/exfiltration.`,
+        `3. **Root Cause & Initial Access Vector** — Earliest suspicious event, parent process tree, and originating URL/file/logon.`,
+        `4. **Extracted IOCs** — Deduplicated list of suspicious IPs, domains/URLs, file paths, SHA-256 hashes, registry keys, and compromised accounts.`,
+        `5. **MITRE ATT&CK Mapping & Recommended Containment / Eradication Steps** — Concrete next actions for the SOC team.`,
+        ``,
+        `Call out any gaps in telemetry or follow-up KQL queries needed.`
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(promptText);
+        const b = $("kb-dev-copy-ai-prompt");
+        const orig = b.textContent;
+        b.textContent = "✓ AI Prompt Copied!";
+        setTimeout(() => { b.textContent = orig; }, 1800);
+      } catch (_) {}
+    });
+  }
 
   // Output detail, platform, tenancy, lookback & enhancement toggles
   document.querySelectorAll("[data-detail]").forEach((b) => {
@@ -1109,6 +1445,10 @@
   if (pTech) {
     if (TECH_PRESETS[pTech]) applyTechPreset(pTech);
     setTarget("tech");
+    return;
+  }
+  if (pMode === "device-export") {
+    setTarget("device-export");
     return;
   }
   if (pMode === "ioc" && !params.get("cve") && !params.get("cves")) {

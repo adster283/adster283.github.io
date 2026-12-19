@@ -9,6 +9,8 @@
   {{- else if eq .Section "wiki" -}}{{- $type = "RESOURCE" -}}
   {{- else if eq .Section "projects" -}}{{- $type = "PROJECT" -}}{{- end -}}
   {{- $extra := slice -}}
+  {{- with .Params.category -}}{{- $extra = $extra | append . -}}{{- end -}}
+  {{- with .Params.templatePattern -}}{{- $extra = $extra | append . -}}{{- end -}}
   {{- with .Params.cve -}}{{- $extra = $extra | append (delimit . " ") -}}{{- end -}}
   {{- with .Params.tables -}}{{- $extra = $extra | append (delimit . " ") -}}{{- end -}}
   {{- with .Params.platform -}}{{- $extra = $extra | append (delimit . " ") -}}{{- end -}}
