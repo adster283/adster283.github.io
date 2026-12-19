@@ -624,11 +624,13 @@ else
 fi
 
 # ============================================================================
-# 5. Multi-Source Advisories: Direct Network/Infra Vendor PSIRTs + National/Zero-Day CERTs
-#    Vendors: Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, Veeam
+# 5. Multi-Source Advisories: Direct Vendor PSIRTs (19) + National/Zero-Day CERTs
+#    Vendors: Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti,
+#             Microsoft MSRC, Veeam, Cloudflare, AWS, Google Cloud, HPE, Red Hat, Oracle,
+#             Okta, QNAP, Synology
 #    CERTs/Zero-Day: NCSC NZ, CISA Advisories, Zero Day Initiative (ZDI), CERT-FR
 # ============================================================================
-echo "[*] Fetching Vendor PSIRT & CERT Advisories (Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, Veeam + CISA/ZDI/NCSC/CERT-FR)..."
+echo "[*] Fetching 19 Vendor PSIRT & 4 CERT Advisory feeds (Cisco, Fortinet, Palo Alto, Microsoft MSRC, Veeam, Cloudflare, AWS, GCP, HPE, Red Hat, Oracle, Okta, QNAP, Synology + CISA/ZDI/NCSC/CERT-FR)..."
 NCSC_NDJSON="$TMP_DIR/ncsc_nz.ndjson"
 : > "$NCSC_NDJSON"
 
@@ -670,13 +672,37 @@ if curl -fsSL --max-time 15 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
       done >> "$NCSC_NDJSON" || true
 fi
 
+# Clean HTML/CDATA/entities from RSS & Atom XML fields (decode entities BEFORE stripping tags!)
+# Uses ASCII "|" as a block separator so field extraction works under any locale.
+clean_xml_text() {
+  sed -E \
+    -e 's/<!\[CDATA\[//g' \
+    -e 's/\]\]>//g' \
+    -e 's/&amp;/\&/g' \
+    -e 's/&amp;/\&/g' \
+    -e 's/&lt;/</g' \
+    -e 's/&gt;/>/g' \
+    -e 's/&quot;/"/g' \
+    -e "s/(&#039;|&#39;|&#x27;|&apos;|&rsquo;|&lsquo;)/'/g" \
+    -e 's/(&ldquo;|&rdquo;)/"/g' \
+    -e 's/(&nbsp;|&#160;)/ /g' \
+    -e 's/(&mdash;|&#8212;|&ndash;|&#8211;)/ - /g' \
+    -e 's/<\/(p|li|h[1-6]|div|tr|dd|dt)>/ | /gi' \
+    -e 's/<br[[:space:]]*\/?>/ | /gi' \
+    -e 's/<[^>]*>//g' \
+    -e 's/[[:space:]]+/ /g' \
+    -e 's/( \| )+/ | /g' \
+    -e 's/^[[:space:]|-]+//; s/[[:space:]|-]+$//'
+}
+
 # Helper to pull RSS 2.0 / Atom advisory feeds (Vendor PSIRTs & CERTs) fail-safely
 parse_advisory_rss() {
   local src_label="$1"
   local feed_url="$2"
-  local max_items="${3:-8}"
+  local max_items="${3:-6}"
   local adv_kind="${4:-cert}"
   local vendor_name="${5:-}"
+  local title_filter="${6:-}"
   local xml_file="$TMP_DIR/adv_feed.xml"
   if ! curl -fsSL --max-time 15 -L -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "$feed_url" -o "$xml_file" 2>/dev/null; then
     echo "[!] Advisory feed unreachable (${src_label}); skipping cleanly." >&2
@@ -684,49 +710,142 @@ parse_advisory_rss() {
   fi
   tr '\r\n' '  ' < "$xml_file" \
     | sed 's/<item[^>]*>/\n<item>/g; s/<entry[^>]*>/\n<item>/g' \
-    | awk -v max="$max_items" '/^<item>/{if (++c <= max) print}' \
-    | while IFS= read -r item; do
-        title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/<[^>]*>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/&#39;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-200)"
-        link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*>\([^<]*\)<\/link>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
-        if [ -z "$link" ]; then
-          link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*href="\([^"]*\)".*/\1/p' | head -n 1)"
-        fi
-        pubdate="$(printf '%s' "$item" | sed -n 's/.*<pubDate[^>]*>\([^<]*\)<\/pubDate>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-        if [ -z "$pubdate" ]; then
-          pubdate="$(printf '%s' "$item" | sed -n 's/.*<published[^>]*>\([^<]*\)<\/published>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-        fi
-        if [ -z "$pubdate" ]; then
-          pubdate="$(printf '%s' "$item" | sed -n 's/.*<updated[^>]*>\([^<]*\)<\/updated>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-        fi
-        desc="$(printf '%s' "$item" | sed -n 's/.*<description[^>]*>\(.*\)<\/description>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/<[^>]*>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-240)"
+    | awk -v max="$((max_items * 3))" '/^<item>/{if (++c <= max) print}' \
+    | {
+      kept=0
+      while IFS= read -r item; do
+        [ "$kept" -ge "$max_items" ] && break
+        raw_title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | head -n 1)"
+        title="$(printf '%s' "$raw_title" | clean_xml_text | cut -c1-200)"
         [ -z "$title" ] && continue
+        if [ -n "$title_filter" ] && ! printf '%s' "$title" | grep -qiE "$title_filter"; then
+          continue
+        fi
+
+        link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*>\([^<]*\)<\/link>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)"
+        if [ -z "$link" ]; then
+          link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*href=["'\'']\([^"'\'']*\)["'\''].*/\1/p' | head -n 1)"
+        fi
         [ -z "$link" ] && continue
-        cve_id="$(printf '%s %s %s' "$title" "$desc" "$link" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | head -n 1 || true)"
+
+        pubdate="$(printf '%s' "$item" | sed -n 's/.*<pubDate[^>]*>\([^<]*\)<\/pubDate>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)"
+        if [ -z "$pubdate" ]; then
+          pubdate="$(printf '%s' "$item" | sed -n 's/.*<published[^>]*>\([^<]*\)<\/published>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)"
+        fi
+        if [ -z "$pubdate" ]; then
+          pubdate="$(printf '%s' "$item" | sed -n 's/.*<updated[^>]*>\([^<]*\)<\/updated>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)"
+        fi
+        if [ -z "$pubdate" ]; then
+          pubdate="$(printf '%s' "$item" | sed -n 's/.*<dc:date[^>]*>\([^<]*\)<\/dc:date>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)"
+        fi
+
         iso_date="$(date -u -d "$pubdate" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "")"
         [ -z "$iso_date" ] && continue
         short_date="${iso_date:0:10}"
+
+        # Extract full description / summary / content before truncating so CVE & CISA fields aren't lost
+        raw_desc="$(printf '%s' "$item" | sed -n 's/.*<description[^>]*>\(.*\)<\/description>.*/\1/p' | head -n 1)"
+        if [ -z "$raw_desc" ]; then
+          raw_desc="$(printf '%s' "$item" | sed -n 's/.*<summary[^>]*>\(.*\)<\/summary>.*/\1/p' | head -n 1)"
+        fi
+        if [ -z "$raw_desc" ]; then
+          raw_desc="$(printf '%s' "$item" | sed -n 's/.*<content[^>]*>\(.*\)<\/content>.*/\1/p' | head -n 1)"
+        fi
+        full_desc="$(printf '%s' "$raw_desc" | cut -c1-8000 | clean_xml_text)"
+
+        # Extract CVE ID from full item (title + full description + link)
+        cve_id="$(printf '%s %s %s' "$title" "$full_desc" "$link" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | head -n 1 || true)"
+
+        item_vendor="$vendor_name"
+        item_product=""
+        if [ -n "$vendor_name" ]; then
+          item_product="${src_label} Advisory"
+        fi
+        item_cvss=""
+        item_subtype=""
+        summary="$full_desc"
+
+        # Smart structured extraction for CISA Advisories (ICS + Cybersecurity Alerts)
+        if [ "$src_label" = "CISA ADV" ]; then
+          if printf '%s %s' "$link" "$title" | grep -qiE 'ics-advisories|ics-medical-advisories|icsa-|icsma-'; then
+            item_subtype="ics"
+          else
+            item_subtype="cyber"
+          fi
+          cisa_cvss="$(printf '%s' "$full_desc" | grep -oE 'CVSS v[34](\.[01])?[^0-9]{0,12}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
+          [ -n "$cisa_cvss" ] && item_cvss="$cisa_cvss"
+
+          cisa_vendor="$(printf '%s' "$full_desc" | sed -nE 's/.*Vendors?:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-60)"
+          cisa_equip="$(printf '%s' "$full_desc" | sed -nE 's/.*Equipment:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-80)"
+          cisa_vuln="$(printf '%s' "$full_desc" | sed -nE 's/.*Vulnerabilit(y|ies):[[:space:]]*([^|;]+).*/\2/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-140)"
+          cisa_attn="$(printf '%s' "$full_desc" | sed -nE 's/.*ATTENTION:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-100)"
+          cisa_risk="$(printf '%s' "$full_desc" | sed -nE 's/.*2\.[[:space:]]*RISK EVALUATION[[:space:]|:-]*([^|]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-180)"
+
+          if [ -n "$cisa_vendor" ]; then item_vendor="$cisa_vendor"; fi
+          if [ -n "$cisa_equip" ]; then item_product="$cisa_equip"; fi
+
+          if [ -n "$cisa_vuln" ] || [ -n "$cisa_risk" ] || [ -n "$cisa_attn" ]; then
+            parts=""
+            [ -n "$cisa_attn" ] && parts="${cisa_attn}"
+            if [ -n "$cisa_vuln" ]; then
+              parts="${parts:+${parts} · }Vulns: ${cisa_vuln}"
+            fi
+            if [ -n "$cisa_risk" ]; then
+              parts="${parts:+${parts} — }${cisa_risk}"
+            fi
+            summary="$parts"
+          else
+            # Strip CISA Drupal boilerplate prefixes for general Cybersecurity Advisories
+            summary="$(printf '%s' "$full_desc" | sed -E \
+              -e 's/^(View CSAF[[:space:]|-]*)+//i' \
+              -e 's/^[0-9]+\.[[:space:]]*EXECUTIVE SUMMARY[[:space:]|:-]*//i' \
+              -e 's/^Summary[[:space:]|:-]*//i' \
+              -e 's/^Overview[[:space:]|:-]*//i' \
+              -e 's/^[[:space:]|-]+//')"
+          fi
+        fi
+
+        # Extract CVSS from vendor advisory descriptions if present and not already set
+        if [ -z "$item_cvss" ]; then
+          cand_cvss="$(printf '%s' "$full_desc" | grep -oE 'CVSS[^0-9]{0,16}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
+          [ -n "$cand_cvss" ] && item_cvss="$cand_cvss"
+        fi
+
+        # Replace ASCII block separators with clean middots and truncate cleanly at word boundary
+        summary="$(printf '%s' "${summary:-$title}" | sed -E 's/[[:space:]]*\|[[:space:]]*/ · /g; s/[[:space:]]+/ /g; s/^[[:space:]·-]+//; s/[[:space:]·-]+$//')"
+        if [ "${#summary}" -gt 235 ]; then
+          summary="$(printf '%s' "$summary" | cut -c1-232 | sed -E 's/[[:space:]][^[:space:]]*$//')…"
+        fi
+
         fresh="false"
         if [ "$short_date" \> "$CUTOFF_48H" ] || [ "$short_date" = "$CUTOFF_48H" ]; then fresh="true"; fi
+        kept=$((kept + 1))
+
         jq -nc \
           --arg id "${src_label}-${short_date}-$(printf '%s' "$link" | cksum | awk '{print $1}')" \
           --arg src "$src_label" \
           --arg kind "$adv_kind" \
-          --arg vendor "$vendor_name" \
+          --arg subtype "$item_subtype" \
+          --arg vendor "$item_vendor" \
+          --arg product "$item_product" \
+          --arg cvss "$item_cvss" \
           --arg title "$title" \
           --arg cveID "$cve_id" \
           --arg date "$short_date" \
           --arg pub "$iso_date" \
           --argjson fresh "$fresh" \
-          --arg summary "${desc:-$title}" \
+          --arg summary "${summary:-$title}" \
           --arg url "$link" \
           '{
             id: $id,
             advisorySource: $src,
             advisoryKind: $kind,
+            advisorySubType: $subtype,
             title: $title,
             cveID: $cveID,
+            cvssScore: (if $cvss != "" then ($cvss | tonumber? // 0) else 0 end),
             vendorProject: $vendor,
-            product: (if $vendor != "" then ($src + " Advisory") else "" end),
+            product: $product,
             date: $date,
             publishedAt: $pub,
             isFresh48h: $fresh,
@@ -734,34 +853,51 @@ parse_advisory_rss() {
             url: $url
           }'
       done
+    }
 }
 
-# 5b. Direct Network & Critical Infra Vendor PSIRT RSS Feeds (all fail-safe!)
-parse_advisory_rss "Cisco PSIRT" "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml" 8 "vendor" "Cisco" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Fortinet PSIRT" "https://filestore.fortinet.com/fortiguard/rss/ir.xml" 8 "vendor" "Fortinet" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Palo Alto" "https://security.paloaltonetworks.com/rss.xml" 8 "vendor" "Palo Alto Networks" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "SonicWall PSIRT" "https://psirtapi.global.sonicwall.com/api/v1/feed/rss.xml" 6 "vendor" "SonicWall" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Juniper PSIRT" "https://supportportal.juniper.net/knowledgerss?type=Security" 6 "vendor" "Juniper" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Citrix" "https://support.citrix.com/feed/products/all/securitybulletins.rss" 6 "vendor" "Citrix" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Ivanti" "https://www.ivanti.com/blog/topics/security-advisory/rss" 6 "vendor" "Ivanti" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Ubiquiti" "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208" 6 "vendor" "Ubiquiti" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "Veeam" "https://www.veeam.com/services/open/kb/security-feed" 6 "vendor" "Veeam" >> "$NCSC_NDJSON" || true
+# 5b. Direct Network, Cloud & Enterprise Vendor PSIRT RSS/Atom Feeds (19 official feeds, all fail-safe!)
+# Network / Edge / Firewall / VPN
+parse_advisory_rss "Cisco PSIRT" "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml" 5 "vendor" "Cisco" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Fortinet PSIRT" "https://filestore.fortinet.com/fortiguard/rss/ir.xml" 5 "vendor" "Fortinet" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Palo Alto" "https://security.paloaltonetworks.com/rss.xml" 5 "vendor" "Palo Alto Networks" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "SonicWall PSIRT" "https://psirtapi.global.sonicwall.com/api/v1/feed/rss.xml" 4 "vendor" "SonicWall" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Juniper PSIRT" "https://supportportal.juniper.net/knowledgerss?type=Security" 4 "vendor" "Juniper" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Citrix" "https://support.citrix.com/feed/products/all/securitybulletins.rss" 4 "vendor" "Citrix" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Ivanti" "https://www.ivanti.com/blog/topics/security-advisory/rss" 4 "vendor" "Ivanti" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Ubiquiti" "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208" 4 "vendor" "Ubiquiti" >> "$NCSC_NDJSON" || true
+
+# Enterprise, Cloud, Identity, Backup & Infrastructure
+parse_advisory_rss "Microsoft MSRC" "https://api.msrc.microsoft.com/update-guide/rss" 5 "vendor" "Microsoft" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Veeam" "https://www.veeam.com/services/open/kb/security-feed" 5 "vendor" "Veeam" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Cloudflare" "https://blog.cloudflare.com/tag/security/rss/" 4 "vendor" "Cloudflare" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "AWS Security" "https://aws.amazon.com/security/security-bulletins/feed" 5 "vendor" "AWS" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Google Cloud" "https://cloud.google.com/feeds/google-cloud-security-bulletins.xml" 5 "vendor" "Google Cloud" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "HPE Security" "https://support.hpe.com/hpesc/public/api/document/sec_bull_rss_feed" 4 "vendor" "HPE" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Red Hat RHSA" "https://access.redhat.com/security/data/metrics/rhsa.rss" 4 "vendor" "Red Hat" "(Critical|Important)" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Oracle Security" "https://www.oracle.com/ocom/groups/public/@otn/documents/webcontent/rss-otn-sec.xml" 4 "vendor" "Oracle" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Okta Trust" "https://feeds.feedburner.com/OktaTrustRSS" 4 "vendor" "Okta" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "QNAP PSIRT" "https://www.qnap.com/en/security-advisory/feed" 4 "vendor" "QNAP" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Synology PSIRT" "https://www.synology.com/api/rssfeed/security/en-global" 4 "vendor" "Synology" >> "$NCSC_NDJSON" || true
 
 # 5c. National CERT & Zero-Day Advisory Feeds
 parse_advisory_rss "CISA ADV" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 8 "cert" "" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 8 "cert" "" >> "$NCSC_NDJSON" || true
-parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 6 "cert" "" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 6 "cert" "" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 5 "cert" "" >> "$NCSC_NDJSON" || true
 
 if [ -s "$NCSC_NDJSON" ]; then
-  # Deduplicate advisories by URL, enforce 30-day recency window (no 4+ month old alerts), and skip CVEs already in top KEV
+  # Deduplicate advisories by URL, enforce 30-day recency window, cap per-source at 5 so no single vendor floods the radar, and skip CVEs already in top KEV
   jq -s --arg fetched "$NOW_UTC" --arg cutoff30 "$CUTOFF_30D_ISO" --slurpfile kevFile "$DATA_DIR/kev.json" '
     ([$kevFile[0].vulnerabilities[]?.cveID | select(. != null and . != "")]) as $topKevIds
     | unique_by(.url)
     | map(select((.publishedAt // "") != "" and (.publishedAt >= $cutoff30)))
     | map(select((.cveID // "") as $cid | $cid == "" or (($topKevIds | index($cid)) == null)))
+    | group_by(.advisorySource)
+    | map(sort_by(.publishedAt) | reverse | .[0:6])
+    | add // []
     | sort_by(.publishedAt)
     | reverse
-    | .[0:40]
+    | .[0:60]
     | {
         fetchedAt: $fetched,
         sources: ([.[].advisorySource] | unique),
