@@ -1203,3 +1203,69 @@ else
   [ -f "$DATA_DIR/cve_iocs.json" ] || echo '{"fetchedAt":"","cves":{}}' > "$DATA_DIR/cve_iocs.json"
   cp "$DATA_DIR/cve_iocs.json" static/cve-iocs.json
 fi
+
+# ============================================================================
+# 7. Unified Radar Snapshot for Dynamic Curated RSS Feeds (static/radar-feed.json)
+#    Powers Cloudflare Worker GET /rss?silence=<token>&minCvss=9.8&include=all
+# ============================================================================
+mkdir -p static
+if jq -n \
+  --arg generated "$NOW_UTC" \
+  --slurpfile kev "$DATA_DIR/kev.json" \
+  --slurpfile adv "$DATA_DIR/ncsc_nz.json" \
+  --slurpfile crit "$DATA_DIR/critical_cves.json" '
+  [
+    ($kev[0].vulnerabilities // [] | .[0:45][] | {
+      id: (.cveID // ""),
+      kind: "kev",
+      source: ((.kevSources // ["CISA KEV"]) | join(", ")),
+      title: ((.cveID // "") + " — " + (.vendorProject // "") + " " + (.product // "") + ": " + (.vulnerabilityName // "")),
+      summary: (.shortDescription // ""),
+      vendor: (.vendorProject // ""),
+      product: (.product // ""),
+      cvssScore: 0,
+      inKev: true,
+      publishedAt: (if ((.dateAdded // "") | length) == 10 then (.dateAdded + "T12:00:00Z") else $generated end),
+      url: (if ((.cveID // "") | startswith("CVE-")) then ("https://adster283.github.io/cve/?id=" + .cveID) else (.url // "https://adster283.github.io/") end)
+    }),
+    ($adv[0].alerts // [] | .[0:75][] | {
+      id: (if (.cveID // "") != "" then .cveID elif (.altVulnId // "") != "" then .altVulnId else (.id // "") end),
+      kind: (if (.advisoryKind // "cert") == "vendor" then "vendor" else "cert" end),
+      source: (.advisorySource // "Advisory"),
+      title: (
+        "[" + (.advisorySource // "Advisory") + "] " +
+        (if (.cveID // "") != "" then (.cveID + " — ") elif (.altVulnId // "") != "" then (.altVulnId + " — ") else "" end) +
+        (.title // "")
+      ),
+      summary: (.summary // ""),
+      vendor: (.vendorProject // ""),
+      product: (.product // ""),
+      cvssScore: (.cvssScore // 0),
+      inKev: false,
+      publishedAt: (.publishedAt // (if ((.date // "") | length) == 10 then (.date + "T12:00:00Z") else $generated end)),
+      url: (.url // "https://adster283.github.io/")
+    }),
+    ($crit[0].cves // [] | .[0:100][] | {
+      id: (.cveID // ""),
+      kind: "cve",
+      source: (.source // "NVD"),
+      title: ((.cveID // "") + " (CVSS " + ((.cvssScore // 0) | tostring) + ")" + (if (.vendor // "") != "" then (" — " + .vendor + (if (.product // "") != "" then (" " + .product) else "" end)) else "" end)),
+      summary: (.summary // ""),
+      vendor: (.vendor // ""),
+      product: (.product // ""),
+      cvssScore: (.cvssScore // 0),
+      inKev: (.inKev // false),
+      publishedAt: (.publishedAt // (if ((.date // "") | length) == 10 then (.date + "T12:00:00Z") else $generated end)),
+      url: (if ((.cveID // "") | startswith("CVE-")) then ("https://adster283.github.io/cve/?id=" + .cveID) else (.advisoryUrl // .url // "https://adster283.github.io/") end)
+    })
+  ]
+  | map(select(.id != ""))
+  | sort_by(.publishedAt)
+  | reverse
+  | { generatedAt: $generated, count: length, items: . }
+' > static/radar-feed.json 2>/dev/null; then
+  echo "[+] Built unified radar RSS feed snapshot ($(jq '.count' static/radar-feed.json) items) at static/radar-feed.json"
+else
+  echo "[!] Warning: Could not build static/radar-feed.json; writing empty fallback."
+  echo '{"generatedAt":"","count":0,"items":[]}' > static/radar-feed.json
+fi

@@ -3153,6 +3153,112 @@
     enterTvShowcase();
   }
 
+  // 22. Curated RSS 2.0 Feed Modal (builds live Worker /rss?silence=...&minCvss=...&include=... URL on any page)
+  const rssModal = document.getElementById("rss-modal");
+  const rssOpenBtn = document.getElementById("rss-open");
+  const rssFromSilenceBtn = document.getElementById("verified-open-rss");
+  const rssCloseBtn = document.getElementById("rss-close");
+  const rssUrlOut = document.getElementById("rss-url-output");
+  const rssCopyBtn = document.getElementById("rss-copy-btn");
+  const rssCopyStatus = document.getElementById("rss-copy-status");
+  const rssPreviewLink = document.getElementById("rss-preview-link");
+  const rssIncKev = document.getElementById("rss-inc-kev");
+  const rssIncVendor = document.getElementById("rss-inc-vendor");
+  const rssIncCert = document.getElementById("rss-inc-cert");
+  const rssIncCve = document.getElementById("rss-inc-cve");
+  const rssMinCvss = document.getElementById("rss-min-cvss");
+  const rssApplySilence = document.getElementById("rss-apply-silence");
+  const rssSilenceSummary = document.getElementById("rss-silence-summary");
+
+  const closeRssModal = () => { if (rssModal) rssModal.classList.remove("open"); };
+
+  const buildSilenceB64ForRss = () => {
+    const pkMap = getSilencePacks();
+    const compact = {
+      p: Object.keys(pkMap).filter((k) => pkMap[k]),
+      v: Object.values(getHiddenVendors()).map((x) => x?.label).filter(Boolean),
+      pr: Object.values(getHiddenProducts()).map((x) => x?.label).filter(Boolean),
+      c: Object.keys(getVerifiedCves()).slice(0, 40)
+    };
+    const total = compact.p.length + compact.v.length + compact.pr.length + compact.c.length;
+    if (total === 0) return { token: "", total: 0, compact };
+    const bytes = new TextEncoder().encode(JSON.stringify(compact));
+    let bin = "";
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    const token = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return { token, total, compact };
+  };
+
+  const updateCuratedRssUrl = () => {
+    if (!rssModal || !rssUrlOut) return;
+    const base = (rssModal.dataset.rssProxy || "https://cve-ioc-proxy.cloudflare-perfectly165.workers.dev").trim().replace(/\/+$/, "");
+    const u = new URL(`${base}/rss`);
+
+    const inc = [];
+    if (!rssIncKev || rssIncKev.checked) inc.push("kev");
+    if (!rssIncVendor || rssIncVendor.checked) inc.push("vendor");
+    if (!rssIncCert || rssIncCert.checked) inc.push("cert");
+    if (!rssIncCve || rssIncCve.checked) inc.push("cve");
+    if (inc.length > 0 && inc.length < 4) {
+      u.searchParams.set("include", inc.join(","));
+    }
+    if (rssMinCvss && rssMinCvss.value) {
+      u.searchParams.set("minCvss", rssMinCvss.value);
+    }
+
+    const { token, total, compact } = buildSilenceB64ForRss();
+    if (rssSilenceSummary) {
+      if (total > 0) {
+        const bits = [];
+        if (compact.p.length) bits.push(`${compact.p.length} pack${compact.p.length === 1 ? "" : "s"}`);
+        if (compact.v.length) bits.push(`${compact.v.length} vendor${compact.v.length === 1 ? "" : "s"}`);
+        if (compact.pr.length) bits.push(`${compact.pr.length} product${compact.pr.length === 1 ? "" : "s"}`);
+        if (compact.c.length) bits.push(`${compact.c.length} item${compact.c.length === 1 ? "" : "s"}`);
+        rssSilenceSummary.textContent = `Apply my Silence Rules (${bits.join(", ")})`;
+      } else {
+        rssSilenceSummary.textContent = "Apply my Silence Rules (none active yet)";
+      }
+    }
+    if (token && (!rssApplySilence || rssApplySilence.checked)) {
+      u.searchParams.set("silence", token);
+    }
+
+    const finalUrl = u.toString();
+    rssUrlOut.value = finalUrl;
+    if (rssPreviewLink) rssPreviewLink.href = finalUrl;
+  };
+
+  const openRssModal = () => {
+    if (!rssModal) return;
+    if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
+    updateCuratedRssUrl();
+    rssModal.classList.add("open");
+  };
+
+  if (rssOpenBtn) rssOpenBtn.addEventListener("click", openRssModal);
+  if (rssFromSilenceBtn) rssFromSilenceBtn.addEventListener("click", openRssModal);
+  if (rssCloseBtn) rssCloseBtn.addEventListener("click", closeRssModal);
+  if (rssModal) {
+    rssModal.addEventListener("click", (e) => { if (e.target === rssModal) closeRssModal(); });
+    [rssIncKev, rssIncVendor, rssIncCert, rssIncCve, rssMinCvss, rssApplySilence].filter(Boolean).forEach((el) => {
+      el.addEventListener("change", updateCuratedRssUrl);
+    });
+  }
+  if (rssCopyBtn && rssUrlOut) {
+    rssCopyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(rssUrlOut.value);
+        if (rssCopyStatus) {
+          rssCopyStatus.textContent = "✓ Copied curated RSS URL! Paste into Microsoft Teams, Slack, or your RSS reader.";
+          rssCopyStatus.style.color = "var(--accent)";
+        }
+      } catch (_) {
+        rssUrlOut.select();
+        if (rssCopyStatus) rssCopyStatus.textContent = "Select and copy the URL above.";
+      }
+    });
+  }
+
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     const inInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
@@ -3161,12 +3267,14 @@
       if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
       if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
       if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
+      if (rssModal && rssModal.classList.contains("open")) closeRssModal();
       openSearch();
     } else if (e.key === "Escape") {
       if (modal && modal.classList.contains("open")) closeSearch();
       else if (hpModal && hpModal.classList.contains("open")) closeHuntPicker();
       else if (welcomeModal && welcomeModal.classList.contains("open")) closeWelcome();
       else if (verifiedModal && verifiedModal.classList.contains("open")) closeVerifiedModal();
+      else if (rssModal && rssModal.classList.contains("open")) closeRssModal();
       else if (tvActive) exitTvShowcase();
     }
   });

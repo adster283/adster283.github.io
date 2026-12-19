@@ -51,9 +51,9 @@
           <kbd>⌘K</kbd>
         </button>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme"></button>
-        <a class="icon-btn hide-mobile" href="{{ "/index.xml" | relURL }}" title="RSS Feed" aria-label="RSS Feed">
+        <button id="rss-open" class="icon-btn hide-mobile" type="button" title="Subscribe to your curated Threat Radar RSS feed (Teams, Slack, Feedly)" aria-label="Curated RSS Feed">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
-        </a>
+        </button>
         <button id="nav-toggle" class="icon-btn mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-nav">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
@@ -260,6 +260,7 @@
           <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.55rem;">
             <button type="button" id="verified-share-link" class="btn-solid" style="padding:0.32rem 0.7rem; font-size:0.76rem;" title="Copy a URL that automatically applies your exact silence config on another browser">🔗 Copy Share Link</button>
             <button type="button" id="verified-share-tv-link" class="btn-outline" style="padding:0.32rem 0.7rem; font-size:0.76rem;" title="Copy a TV Showcase URL (?tv=1) preloaded with your silence config">📺 Copy TV Link</button>
+            <button type="button" id="verified-open-rss" class="btn-outline" style="padding:0.32rem 0.7rem; font-size:0.76rem;" title="Generate a personalized RSS feed URL for Teams, Slack or Feedly using these exact silence rules">📡 Curated RSS</button>
             <button type="button" id="verified-copy-json" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Copy raw JSON config to clipboard for Teams / Slack">📋 Copy JSON</button>
             <button type="button" id="verified-export" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Download secnotes-team-noise-profile.json">↓ Download .json</button>
             <button type="button" id="verified-import-toggle" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Paste JSON config or upload a .json file">📥 Import / Paste</button>
@@ -285,6 +286,57 @@
       <div class="verified-modal-footer">
         <span class="metric-dim mono" style="font-size:0.72rem;">Stored locally in browser · 0 server telemetry</span>
         <button type="button" id="verified-restore-all" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↩ Reset All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Curated Threat Radar RSS Feed Subscription Modal -->
+  <div id="rss-modal" class="search-modal" role="dialog" aria-modal="true" aria-label="Curated RSS feed builder" data-rss-proxy="{{ site.Params.iocProxyURL | default "https://cve-ioc-proxy.cloudflare-perfectly165.workers.dev" }}">
+    <div class="search-dialog" style="max-width:600px;">
+      <div class="hunt-picker-head" style="padding:0.95rem 1.15rem 0.7rem; margin-bottom:0; border-bottom:1px solid var(--border);">
+        <div>
+          <span class="badge badge-accent">📡 CURATED RSS 2.0 FEED</span>
+          <h3 class="hunt-picker-title">Watch Your Filtered Threat Radar via RSS</h3>
+          <p class="hunt-picker-sub">Paste this personalized feed URL into <strong>Microsoft Teams</strong>, <strong>Slack</strong>, <strong>Feedly</strong>, or any RSS reader — it automatically applies your active Silence Packs &amp; Vendor Blocklist.</p>
+        </div>
+        <button type="button" id="rss-close" class="icon-btn" aria-label="Close">×</button>
+      </div>
+      <div style="padding:0.95rem 1.15rem; display:flex; flex-direction:column; gap:0.85rem;">
+        <div>
+          <div class="mono metric-dim" style="font-size:0.72rem; margin-bottom:0.4rem;">INCLUDE IN YOUR RSS FEED:</div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <label class="mini-tab active" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="rss-inc-kev" checked> 🔥 KEV Exploited</label>
+            <label class="mini-tab active" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="rss-inc-vendor" checked> 📡 Vendor PSIRTs</label>
+            <label class="mini-tab active" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="rss-inc-cert" checked> 🏛 CERTs &amp; Non-CVE</label>
+            <label class="mini-tab active" style="cursor:pointer; display:inline-flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="rss-inc-cve" checked> Critical CVEs</label>
+          </div>
+        </div>
+        <div style="display:flex; gap:0.85rem; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+          <div style="display:flex; gap:0.45rem; align-items:center;">
+            <span class="mono metric-dim" style="font-size:0.72rem;">MIN CVSS:</span>
+            <select id="rss-min-cvss" class="tool-select" style="width:auto; padding:0.26rem 0.55rem; font-size:0.78rem;">
+              <option value="9.8" selected>9.8+ (Highest Signal)</option>
+              <option value="9.5">9.5+</option>
+              <option value="9.0">9.0+ (All Critical)</option>
+            </select>
+          </div>
+          <label style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.78rem; cursor:pointer;">
+            <input type="checkbox" id="rss-apply-silence" checked>
+            <span id="rss-silence-summary">Apply my Silence Rules</span>
+          </label>
+        </div>
+        <div>
+          <div class="mono metric-dim" style="font-size:0.72rem; margin-bottom:0.35rem;">YOUR PERSONALIZED RSS URL:</div>
+          <div style="display:flex; gap:0.45rem; align-items:center;">
+            <input type="text" id="rss-url-output" class="tool-input mono" readonly style="flex:1; font-size:0.74rem; padding:0.42rem 0.6rem;">
+            <button type="button" id="rss-copy-btn" class="btn-solid" style="padding:0.42rem 0.8rem; font-size:0.76rem; white-space:nowrap;">📋 Copy URL</button>
+          </div>
+          <div class="mono metric-dim" id="rss-copy-status" style="font-size:0.72rem; margin-top:0.35rem;">Stateless &amp; private — filters live on the edge, zero accounts or tracking.</div>
+        </div>
+      </div>
+      <div class="verified-modal-footer">
+        <a id="rss-preview-link" href="/index.xml" target="_blank" rel="noopener noreferrer" class="btn-outline" style="padding:0.28rem 0.68rem; font-size:0.76rem; text-decoration:none;">↗ Open Live RSS XML</a>
+        <a href="{{ "/index.xml" | relURL }}" target="_blank" rel="noopener noreferrer" class="metric-dim mono" style="font-size:0.72rem;">Site Articles RSS (/index.xml)</a>
       </div>
     </div>
   </div>
