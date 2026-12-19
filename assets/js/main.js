@@ -684,6 +684,7 @@
       }
       const isFresh = item.dataset.fresh === "true";
       const isNcsc = item.dataset.ncsc === "true";
+      const isVendorPsirt = item.dataset.advKind === "vendor";
       const isInfra = Boolean(item.dataset.infra && item.dataset.infra !== "none");
       const isCloud = item.dataset.cloud === "true";
       const vendor = item.dataset.vendor || "";
@@ -697,6 +698,7 @@
         const hide =
           (activeKevMode === "fresh" && !isFresh) ||
           (activeKevMode === "ncsc" && !isNcsc) ||
+          (activeKevMode === "vendor-psirt" && !isVendorPsirt) ||
           (activeKevMode === "infra" && !isInfra) ||
           (activeKevMode === "cloud" && !isCloud);
         show = !hide;
@@ -2161,6 +2163,41 @@
       saveVerifiedCves(cur);
       refreshAllSuppressions();
       showSilenceUndo(rawId, vendor);
+    });
+  });
+
+  // 2nd Quick Button: 1-Click Silence Entire Vendor directly from any homepage card + 6s Undo bar
+  document.querySelectorAll("[data-quick-silence-vendor]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const vendorLabel = (btn.dataset.quickSilenceVendor || "").trim();
+      const vk = normSlug(vendorLabel);
+      if (!vendorLabel || !vk) return;
+      const vm = getHiddenVendors();
+      vm[vk] = { label: vendorLabel, reason: "Vendor silenced from radar", at: new Date().toISOString() };
+      saveHiddenVendors(vm);
+      refreshAllSuppressions();
+
+      if (undoBarEl) {
+        if (undoTimer) clearTimeout(undoTimer);
+        undoBarEl.innerHTML = `
+          <span class="mono" style="font-size:0.78rem;">🚫 Silenced all <strong>${escapeHtml(vendorLabel)}</strong> CVEs &amp; advisories</span>
+          <button type="button" class="btn-outline" id="undo-restore-vendor" style="padding:0.2rem 0.55rem; font-size:0.74rem;">↩ Undo</button>
+        `;
+        undoBarEl.classList.remove("is-hidden");
+        const undoV = document.getElementById("undo-restore-vendor");
+        if (undoV) {
+          undoV.addEventListener("click", () => {
+            const curV = getHiddenVendors();
+            delete curV[vk];
+            saveHiddenVendors(curV);
+            refreshAllSuppressions();
+            undoBarEl.classList.add("is-hidden");
+          });
+        }
+        undoTimer = setTimeout(() => undoBarEl.classList.add("is-hidden"), 6500);
+      }
     });
   });
 

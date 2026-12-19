@@ -217,7 +217,11 @@
           <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ add (len $freshKevs) (len $freshNcsc) }})</button>
           {{ end }}
           {{ if gt (len $ncscAlerts) 0 }}
-          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc" title="NCSC NZ, CISA Advisories, Zero Day Initiative & CERT-FR">Advisories ({{ len $ncscAlerts }})</button>
+          {{ $vendorAdvCount := len (where $ncscAlerts "advisoryKind" "vendor") }}
+          {{ if gt $vendorAdvCount 0 }}
+          <button type="button" class="mini-tab" data-kev-mode="vendor-psirt" title="Direct security advisories from Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti & Veeam">📡 Vendor PSIRTs ({{ $vendorAdvCount }})</button>
+          {{ end }}
+          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc" title="All vendor PSIRT & CERT advisories (Cisco, Fortinet, Palo Alto, Veeam, ZDI, CISA, NCSC NZ, CERT-FR)">Advisories ({{ len $ncscAlerts }})</button>
           {{ end }}
           <button type="button" class="mini-tab" data-kev-mode="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-kev-mode="cloud" title="Show Cloud, Kubernetes, SaaS & DevOps products">☁ Cloud</button>
@@ -258,10 +262,11 @@
           {{ $nzInfra := partial "match-priority-infra.html" $nzText }}
           {{ $nzProd := partial "extract-cve-product.html" (dict "vendor" $a.vendorProject "product" $a.product "text" $nzText) }}
           {{ $nzTier := cond $nzInfra.matched $nzInfra.tier (cond $nzProd.isCloud "cloud" "") }}
-          <div class="radar-item kev-home-item kev-item-ncsc{{ if ne $nzTier "" }} infra-tier-{{ $nzTier }}{{ end }}{{ if $hiddenNcsc }} is-hidden{{ end }}" data-item-id="{{ $a.cveID | default $a.id }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true" data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $nzProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $nzProd.vendorKey }}" data-vendor-label="{{ $nzProd.vendor }}" data-product="{{ $nzProd.product }}" data-browser="false">
+          {{ $advKind := $a.advisoryKind | default "cert" }}
+          <div class="radar-item kev-home-item kev-item-ncsc{{ if ne $nzTier "" }} infra-tier-{{ $nzTier }}{{ end }}{{ if $hiddenNcsc }} is-hidden{{ end }}" data-item-id="{{ $a.cveID | default $a.id }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true" data-adv-kind="{{ $advKind }}" data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $nzProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $nzProd.vendorKey }}" data-vendor-label="{{ $nzProd.vendor }}" data-product="{{ $nzProd.product }}" data-browser="false">
             <div class="radar-item-top">
               <div class="radar-item-ids">
-                <span class="badge {{ if eq $advSrc "ZDI" }}badge-warn{{ else if eq $advSrc "CERT-FR" }}badge-danger{{ else }}badge-cyan{{ end }}">{{ if eq $advSrc "ZDI" }}⚡ ZDI{{ else if eq $advSrc "CISA ADV" }}🛡 CISA ADV{{ else if eq $advSrc "CERT-FR" }}🇫🇷 CERT-FR{{ else }}✦ {{ $advSrc }}{{ end }}</span>
+                <span class="badge {{ if eq $advKind "vendor" }}badge-accent{{ else if eq $advSrc "ZDI" }}badge-warn{{ else if eq $advSrc "CERT-FR" }}badge-danger{{ else }}badge-cyan{{ end }}">{{ if eq $advKind "vendor" }}📡 {{ $advSrc }}{{ else if eq $advSrc "ZDI" }}⚡ ZDI{{ else if eq $advSrc "CISA ADV" }}🛡 CISA ADV{{ else if eq $advSrc "CERT-FR" }}🇫🇷 CERT-FR{{ else }}✦ {{ $advSrc }}{{ end }}</span>
                 {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ else if $nzProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
                 {{ if $a.cveID }}
                   <a class="kev-cve" href="{{ printf "/cve/?id=%s" $a.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $a.cveID }}</a>
@@ -277,7 +282,8 @@
               </div>
               <span class="radar-date-wrap">
                 <span class="radar-date">Issued {{ $a.date }}</span>
-                <button type="button" class="card-silence-btn" data-quick-silence="{{ $a.cveID | default $a.id }}" data-silence-vendor="{{ $nzProd.vendor }}" data-silence-title="{{ $a.title | truncate 90 }}" title="Silence this item from your live radar" aria-label="Silence item">🔇</button>
+                <button type="button" class="card-silence-btn" data-quick-silence="{{ $a.cveID | default $a.id }}" data-silence-vendor="{{ $nzProd.vendor }}" data-silence-title="{{ $a.title | truncate 90 }}" title="Silence only this advisory" aria-label="Silence advisory">🔇</button>
+                {{ if $nzProd.vendor }}<button type="button" class="card-silence-btn card-silence-vendor" data-quick-silence-vendor="{{ $nzProd.vendor }}" title="Silence all {{ $nzProd.vendor }} CVEs &amp; advisories" aria-label="Silence vendor {{ $nzProd.vendor }}">🚫 Vendor</button>{{ end }}
               </span>
             </div>
             {{ if $nzProd.vendor }}
@@ -325,7 +331,9 @@
               </div>
               <span class="radar-date-wrap">
                 <span class="radar-date" title="Added {{ $v.dateAdded }}{{ with $v.dueDate }} · Due {{ . }}{{ end }}">Added {{ $v.dateAdded }}{{ with $v.dueDate }} · Due {{ . }}{{ end }}</span>
-                <button type="button" class="card-silence-btn" data-quick-silence="{{ $v.cveID }}" data-silence-vendor="{{ $kevProd.vendor }}" data-silence-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName | truncate 80 }}" title="Silence {{ $v.cveID }} from your live radar" aria-label="Silence {{ $v.cveID }}">🔇</button>
+                <button type="button" class="card-silence-btn" data-quick-silence="{{ $v.cveID }}" data-silence-vendor="{{ $kevProd.vendor }}" data-silence-title="{{ $v.vendorProject }} {{ $v.product }} — {{ $v.vulnerabilityName | truncate 80 }}" title="Silence only {{ $v.cveID }}" aria-label="Silence {{ $v.cveID }}">🔇</button>
+                {{ $kVend := $kevProd.vendor | default $v.vendorProject }}
+                {{ if $kVend }}<button type="button" class="card-silence-btn card-silence-vendor" data-quick-silence-vendor="{{ $kVend }}" title="Silence all {{ $kVend }} CVEs &amp; advisories" aria-label="Silence vendor {{ $kVend }}">🚫 Vendor</button>{{ end }}
               </span>
             </div>
             <div class="vp-pills">
@@ -409,7 +417,8 @@
               </div>
               <span class="radar-date-wrap">
                 <span class="radar-date" title="{{ .publishedAt | default .date }}">{{ .date }}</span>
-                <button type="button" class="card-silence-btn" data-quick-silence="{{ .cveID }}" data-silence-vendor="{{ $cveProd.vendor }}" data-silence-title="{{ .summary | truncate 90 }}" title="Silence {{ .cveID }} from your live radar" aria-label="Silence {{ .cveID }}">🔇</button>
+                <button type="button" class="card-silence-btn" data-quick-silence="{{ .cveID }}" data-silence-vendor="{{ $cveProd.vendor }}" data-silence-title="{{ .summary | truncate 90 }}" title="Silence only {{ .cveID }}" aria-label="Silence {{ .cveID }}">🔇</button>
+                {{ if $cveProd.vendor }}<button type="button" class="card-silence-btn card-silence-vendor" data-quick-silence-vendor="{{ $cveProd.vendor }}" title="Silence all {{ $cveProd.vendor }} CVEs &amp; advisories" aria-label="Silence vendor {{ $cveProd.vendor }}">🚫 Vendor</button>{{ end }}
               </span>
             </div>
             {{ if $cveProd.vendor }}

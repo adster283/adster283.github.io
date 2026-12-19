@@ -5177,6 +5177,15 @@ a.ie-ioc-row:hover {
   border-color: var(--border-bright);
   background: var(--bg-subtle);
 }
+.card-silence-vendor {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  padding: 0.1rem 0.34rem;
+}
+.card-silence-vendor:hover {
+  color: var(--danger, #ef4444);
+  border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, var(--border));
+}
 
 .silence-studio-dialog {
   max-width: 740px;

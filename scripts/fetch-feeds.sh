@@ -624,15 +624,16 @@ else
 fi
 
 # ============================================================================
-# 5. Multi-Source National & Zero-Day Advisories (NCSC NZ + CISA Adv + ZDI + CERT-FR)
-#    Catches non-CVE zero-days, vendor alerts & national emergency advisories!
+# 5. Multi-Source Advisories: Direct Network/Infra Vendor PSIRTs + National/Zero-Day CERTs
+#    Vendors: Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, Veeam
+#    CERTs/Zero-Day: NCSC NZ, CISA Advisories, Zero Day Initiative (ZDI), CERT-FR
 # ============================================================================
-echo "[*] Fetching Multi-Source Advisories (NCSC NZ, CISA Advisories, Zero Day Initiative & CERT-FR)..."
+echo "[*] Fetching Vendor PSIRT & CERT Advisories (Cisco, Fortinet, Palo Alto, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, Veeam + CISA/ZDI/NCSC/CERT-FR)..."
 NCSC_NDJSON="$TMP_DIR/ncsc_nz.ndjson"
 : > "$NCSC_NDJSON"
 
 # 5a. NCSC New Zealand Alerts
-if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "https://www.ncsc.govt.nz/alerts/" -o "$TMP_DIR/ncsc_alerts.html" 2>/dev/null; then
+if curl -fsSL --max-time 15 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "https://www.ncsc.govt.nz/alerts/" -o "$TMP_DIR/ncsc_alerts.html" 2>/dev/null; then
   tr '\r\n' '  ' < "$TMP_DIR/ncsc_alerts.html" \
     | grep -oE '<a[^>]+href="/alerts/[^"#?]+/"[^>]*>[^<]{8,220}</a>' \
     | awk 'NR <= 10' \
@@ -646,6 +647,7 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
         jq -nc \
           --arg id "NCSC-NZ-${slug}" \
           --arg src "NCSC NZ" \
+          --arg kind "cert" \
           --arg title "$title" \
           --arg cveID "$cve_id" \
           --arg date "$(date -u +"%Y-%m-%d")" \
@@ -654,6 +656,7 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
           '{
             id: $id,
             advisorySource: $src,
+            advisoryKind: $kind,
             title: $title,
             cveID: $cveID,
             vendorProject: "",
@@ -667,34 +670,48 @@ if curl -fsSL --max-time 20 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1
       done >> "$NCSC_NDJSON" || true
 fi
 
-# Helper to pull advisory RSS feeds (ZDI, CISA Advisories, CERT-FR) into NCSC_NDJSON
+# Helper to pull RSS 2.0 / Atom advisory feeds (Vendor PSIRTs & CERTs) fail-safely
 parse_advisory_rss() {
   local src_label="$1"
   local feed_url="$2"
   local max_items="${3:-8}"
+  local adv_kind="${4:-cert}"
+  local vendor_name="${5:-}"
   local xml_file="$TMP_DIR/adv_feed.xml"
-  if ! curl -fsSL --max-time 15 -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "$feed_url" -o "$xml_file" 2>/dev/null; then
-    echo "[!] Warning: Advisory feed unreachable ($src_label)" >&2
+  if ! curl -fsSL --max-time 15 -L -A "Mozilla/5.0 (compatible; secnotes-feed-fetcher/1.0)" "$feed_url" -o "$xml_file" 2>/dev/null; then
+    echo "[!] Advisory feed unreachable (${src_label}); skipping cleanly." >&2
     return 0
   fi
   tr '\r\n' '  ' < "$xml_file" \
-    | sed 's/<item[^>]*>/\n<item>/g' \
+    | sed 's/<item[^>]*>/\n<item>/g; s/<entry[^>]*>/\n<item>/g' \
     | awk -v max="$max_items" '/^<item>/{if (++c <= max) print}' \
     | while IFS= read -r item; do
-        title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/&#39;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        title="$(printf '%s' "$item" | sed -n 's/.*<title[^>]*>\(.*\)<\/title>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/<[^>]*>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/&#39;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-200)"
         link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*>\([^<]*\)<\/link>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+        if [ -z "$link" ]; then
+          link="$(printf '%s' "$item" | sed -n 's/.*<link[^>]*href="\([^"]*\)".*/\1/p' | head -n 1)"
+        fi
         pubdate="$(printf '%s' "$item" | sed -n 's/.*<pubDate[^>]*>\([^<]*\)<\/pubDate>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        if [ -z "$pubdate" ]; then
+          pubdate="$(printf '%s' "$item" | sed -n 's/.*<published[^>]*>\([^<]*\)<\/published>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        fi
+        if [ -z "$pubdate" ]; then
+          pubdate="$(printf '%s' "$item" | sed -n 's/.*<updated[^>]*>\([^<]*\)<\/updated>.*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        fi
         desc="$(printf '%s' "$item" | sed -n 's/.*<description[^>]*>\(.*\)<\/description>.*/\1/p' | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/<[^>]*>//g; s/&amp;/\&/g; s/&quot;/"/g; s/&#039;/'"'"'/g; s/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-240)"
         [ -z "$title" ] && continue
         [ -z "$link" ] && continue
         cve_id="$(printf '%s %s %s' "$title" "$desc" "$link" | grep -oE 'CVE-[0-9]{4}-[0-9]{4,7}' | head -n 1 || true)"
-        iso_date="$(date -u -d "$pubdate" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "$NOW_UTC")"
-        short_date="$(date -u -d "$pubdate" +"%Y-%m-%d" 2>/dev/null || date -u +"%Y-%m-%d")"
+        iso_date="$(date -u -d "$pubdate" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || echo "")"
+        [ -z "$iso_date" ] && continue
+        short_date="${iso_date:0:10}"
         fresh="false"
         if [ "$short_date" \> "$CUTOFF_48H" ] || [ "$short_date" = "$CUTOFF_48H" ]; then fresh="true"; fi
         jq -nc \
           --arg id "${src_label}-${short_date}-$(printf '%s' "$link" | cksum | awk '{print $1}')" \
           --arg src "$src_label" \
+          --arg kind "$adv_kind" \
+          --arg vendor "$vendor_name" \
           --arg title "$title" \
           --arg cveID "$cve_id" \
           --arg date "$short_date" \
@@ -705,10 +722,11 @@ parse_advisory_rss() {
           '{
             id: $id,
             advisorySource: $src,
+            advisoryKind: $kind,
             title: $title,
             cveID: $cveID,
-            vendorProject: "",
-            product: "",
+            vendorProject: $vendor,
+            product: (if $vendor != "" then ($src + " Advisory") else "" end),
             date: $date,
             publishedAt: $pub,
             isFresh48h: $fresh,
@@ -718,35 +736,43 @@ parse_advisory_rss() {
       done
 }
 
-# 5b. CISA Cybersecurity Advisories (includes non-CVE & ICS emergency advisories)
-parse_advisory_rss "CISA ADV" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 8 >> "$NCSC_NDJSON" || true
+# 5b. Direct Network & Critical Infra Vendor PSIRT RSS Feeds (all fail-safe!)
+parse_advisory_rss "Cisco PSIRT" "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml" 8 "vendor" "Cisco" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Fortinet PSIRT" "https://filestore.fortinet.com/fortiguard/rss/ir.xml" 8 "vendor" "Fortinet" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Palo Alto" "https://security.paloaltonetworks.com/rss.xml" 8 "vendor" "Palo Alto Networks" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "SonicWall PSIRT" "https://psirtapi.global.sonicwall.com/api/v1/feed/rss.xml" 6 "vendor" "SonicWall" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Juniper PSIRT" "https://supportportal.juniper.net/knowledgerss?type=Security" 6 "vendor" "Juniper" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Citrix" "https://support.citrix.com/feed/products/all/securitybulletins.rss" 6 "vendor" "Citrix" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Ivanti" "https://www.ivanti.com/blog/topics/security-advisory/rss" 6 "vendor" "Ivanti" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Ubiquiti" "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208" 6 "vendor" "Ubiquiti" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "Veeam" "https://www.veeam.com/services/open/kb/security-feed" 6 "vendor" "Veeam" >> "$NCSC_NDJSON" || true
 
-# 5c. Zero Day Initiative (ZDI) — catches brand-new vendor zero-days & non-CVE critical bugs
-parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 8 >> "$NCSC_NDJSON" || true
-
-# 5d. CERT-FR Emergency Alerts (high-signal European CERT advisories)
-parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 6 >> "$NCSC_NDJSON" || true
+# 5c. National CERT & Zero-Day Advisory Feeds
+parse_advisory_rss "CISA ADV" "https://www.cisa.gov/cybersecurity-advisories/all.xml" 8 "cert" "" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "ZDI" "https://www.zerodayinitiative.com/rss/published/" 8 "cert" "" >> "$NCSC_NDJSON" || true
+parse_advisory_rss "CERT-FR" "https://www.cert.ssi.gouv.fr/alerte/feed/" 6 "cert" "" >> "$NCSC_NDJSON" || true
 
 if [ -s "$NCSC_NDJSON" ]; then
   # Deduplicate advisories by URL, enforce 30-day recency window (no 4+ month old alerts), and skip CVEs already in top KEV
   jq -s --arg fetched "$NOW_UTC" --arg cutoff30 "$CUTOFF_30D_ISO" --slurpfile kevFile "$DATA_DIR/kev.json" '
     ([$kevFile[0].vulnerabilities[]?.cveID | select(. != null and . != "")]) as $topKevIds
     | unique_by(.url)
-    | map(select((.publishedAt // "") == "" or (.publishedAt >= $cutoff30)))
+    | map(select((.publishedAt // "") != "" and (.publishedAt >= $cutoff30)))
     | map(select((.cveID // "") as $cid | $cid == "" or (($topKevIds | index($cid)) == null)))
     | sort_by(.publishedAt)
     | reverse
-    | .[0:24]
+    | .[0:40]
     | {
         fetchedAt: $fetched,
         sources: ([.[].advisorySource] | unique),
+        vendorCount: (map(select(.advisoryKind == "vendor")) | length),
         alerts: .
       }
   ' "$NCSC_NDJSON" > "$DATA_DIR/ncsc_nz.json"
-  echo "[+] Saved $(jq '.alerts | length' "$DATA_DIR/ncsc_nz.json") deduplicated multi-source advisories ($(jq -r '.sources | join(", ")' "$DATA_DIR/ncsc_nz.json")) to $DATA_DIR/ncsc_nz.json"
+  echo "[+] Saved $(jq '.alerts | length' "$DATA_DIR/ncsc_nz.json") deduplicated advisories ($(jq '.vendorCount' "$DATA_DIR/ncsc_nz.json") direct vendor PSIRTs; sources: $(jq -r '.sources | join(", ")' "$DATA_DIR/ncsc_nz.json")) to $DATA_DIR/ncsc_nz.json"
 else
   echo "[!] Warning: Advisory feeds unreachable here; keeping existing $DATA_DIR/ncsc_nz.json"
-  [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","sources":[],"alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
+  [ -f "$DATA_DIR/ncsc_nz.json" ] || echo '{"fetchedAt":"","sources":[],"vendorCount":0,"alerts":[]}' > "$DATA_DIR/ncsc_nz.json"
 fi
 
 # ============================================================================
