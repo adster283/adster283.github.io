@@ -216,16 +216,20 @@
           {{ if gt (len $freshKevs) 0 }}
           <button type="button" class="mini-tab active" data-kev-mode="fresh">48h ({{ add (len $freshKevs) (len $freshNcsc) }})</button>
           {{ end }}
+          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="kev-only" title="Actively exploited vulnerabilities only (CISA KEV, ENISA EUVD, CIRCL/Shadowserver)">🔥 KEV ({{ len (first 35 $kev.vulnerabilities) }})</button>
           {{ if gt (len $ncscAlerts) 0 }}
           {{ $vendorAdvCount := len (where $ncscAlerts "advisoryKind" "vendor") }}
+          {{ $certAdvCount := sub (len $ncscAlerts) $vendorAdvCount }}
           {{ if gt $vendorAdvCount 0 }}
-          <button type="button" class="mini-tab" data-kev-mode="vendor-psirt" title="Direct security advisories from Microsoft MSRC, Cisco, Fortinet, Palo Alto, Veeam, Cloudflare, AWS, Google Cloud, HPE, Red Hat, Oracle, Okta, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, QNAP & Synology">📡 Vendor PSIRTs ({{ $vendorAdvCount }})</button>
+          <button type="button" class="mini-tab" data-kev-mode="vendor-psirt" title="Direct security advisories from 21 vendors (Microsoft MSRC, Cisco, Fortinet, Palo Alto, Veeam, Cloudflare, AWS, Google Cloud, HPE, Red Hat, Oracle, Okta, Ubuntu, Debian, SonicWall, Juniper, Citrix, Ivanti, Ubiquiti, QNAP & Synology)">📡 Vendors ({{ $vendorAdvCount }})</button>
           {{ end }}
-          <button type="button" class="mini-tab{{ if eq (len $freshKevs) 0 }} active{{ end }}" data-kev-mode="ncsc" title="All 19 vendor PSIRT & CERT advisories (Microsoft, Cisco, Fortinet, Palo Alto, Veeam, Cloudflare, AWS, GCP, CISA, ZDI, NCSC NZ, CERT-FR)">Advisories ({{ len $ncscAlerts }})</button>
+          {{ if gt $certAdvCount 0 }}
+          <button type="button" class="mini-tab" data-kev-mode="cert-only" title="National CERTs, Zero-Day & Non-CVE vulnerability authorities (CISA ADV/ICS, ZDI, CERT-EU, CERT-FR, CERT-Bund, NCSC NZ, JVNDB, PYSEC, RustSec)">🏛 CERTs ({{ $certAdvCount }})</button>
+          {{ end }}
           {{ end }}
           <button type="button" class="mini-tab" data-kev-mode="infra" title="Show only highlighted priority infrastructure">★ Infra</button>
           <button type="button" class="mini-tab" data-kev-mode="cloud" title="Show Cloud, Kubernetes, SaaS & DevOps products">☁ Cloud</button>
-          <button type="button" class="mini-tab" data-kev-mode="recent">All Latest</button>
+          <button type="button" class="mini-tab" data-kev-mode="recent">All ({{ add (len (first 35 $kev.vulnerabilities)) (len $ncscAlerts) }})</button>
         </div>
         <a class="section-more" href="{{ "/kev/" | relURL }}">All →</a>
       </div>
@@ -268,12 +272,14 @@
           <div class="radar-item kev-home-item kev-item-ncsc{{ if ne $nzTier "" }} infra-tier-{{ $nzTier }}{{ end }}{{ if $hiddenNcsc }} is-hidden{{ end }}" data-item-id="{{ $a.cveID | default $a.id }}" data-fresh="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}" data-ncsc="true" data-adv-kind="{{ $advKind }}" data-infra="{{ if $nzInfra.matched }}{{ $nzInfra.tier }}{{ else }}none{{ end }}" data-cloud="{{ if $nzProd.isCloud }}true{{ else }}false{{ end }}" data-vendor="{{ $nzProd.vendorKey }}" data-vendor-label="{{ $nzProd.vendor }}" data-product="{{ $nzProd.product }}" data-browser="false">
             <div class="radar-item-top">
               <div class="radar-item-ids">
-                <span class="badge {{ if eq $advKind "vendor" }}badge-accent{{ else if eq $advSrc "ZDI" }}badge-warn{{ else if eq $advSrc "CERT-FR" }}badge-danger{{ else }}badge-cyan{{ end }}">{{ if eq $advKind "vendor" }}📡 {{ $advSrc }}{{ else if eq $advSrc "ZDI" }}⚡ ZDI{{ else if and (eq $advSrc "CISA ADV") (eq $advSub "ics") }}🏭 CISA ICS{{ else if eq $advSrc "CISA ADV" }}🛡 CISA ADV{{ else if eq $advSrc "CERT-FR" }}🇫🇷 CERT-FR{{ else }}✦ {{ $advSrc }}{{ end }}</span>
+                <span class="badge {{ if eq $advKind "vendor" }}badge-accent{{ else if or (eq $advSrc "ZDI") (and (eq $advSrc "CISA ADV") (eq $advSub "ics")) }}badge-warn{{ else if eq $advSrc "CERT-FR" }}badge-danger{{ else if or (eq $advSrc "PYSEC") (eq $advSrc "RustSec") }}badge-muted{{ else }}badge-cyan{{ end }}">{{ if eq $advKind "vendor" }}📡 {{ $advSrc }}{{ else if eq $advSrc "ZDI" }}⚡ ZDI{{ else if and (eq $advSrc "CISA ADV") (eq $advSub "ics") }}🏭 CISA ICS{{ else if eq $advSrc "CISA ADV" }}🛡 CISA ADV{{ else if eq $advSrc "CERT-EU" }}🇪🇺 CERT-EU{{ else if eq $advSrc "CERT-FR" }}🇫🇷 CERT-FR{{ else if eq $advSrc "CERT-Bund" }}🇩🇪 CERT-Bund{{ else if eq $advSrc "JVNDB" }}🇯🇵 JVNDB{{ else if eq $advSrc "PYSEC" }}🐍 PYSEC{{ else if eq $advSrc "RustSec" }}🦀 RustSec{{ else }}✦ {{ $advSrc }}{{ end }}</span>
                 {{ if gt (float $advCvss) 0.0 }}<span class="badge {{ if ge (float $advCvss) 9.0 }}badge-danger{{ else if ge (float $advCvss) 7.0 }}badge-warn{{ else }}badge-muted{{ end }}">CVSS {{ printf "%.1f" (float $advCvss) }}</span>{{ end }}
                 {{ if $nzInfra.matched }}<span class="badge badge-infra-{{ $nzInfra.tier }}">{{ $nzInfra.label }}</span>{{ else if $nzProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
                 {{ if $a.cveID }}
                   <a class="kev-cve" href="{{ printf "/cve/?id=%s" $a.cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ $a.cveID }}</a>
                   <span class="epss-pill epss-na" data-epss-cve="{{ $a.cveID }}" title="FIRST EPSS 30-day exploitation probability">EPSS …</span>
+                {{ else if $a.altVulnId }}
+                  <a class="kev-cve" href="{{ $a.url }}" target="_blank" rel="noopener noreferrer" title="Non-CVE vulnerability identifier ({{ $advSrc }})">{{ $a.altVulnId }}</a>
                 {{ end }}
                 <span class="badge age-pill{{ if $a.isFresh48h }} age-48h{{ else }} is-hidden{{ end }}" data-age-ts="{{ $entry.sortTs }}" data-age-fallback="{{ if $a.isFresh48h }}true{{ else }}false{{ end }}">{{ if $a.isFresh48h }}NEW &lt;48H{{ end }}</span>
                 {{ if $a.cveID }}
@@ -322,7 +328,7 @@
                 {{ end }}
                 {{ with $v.kevSources }}
                   {{ range . }}
-                    {{ if eq . "ENISA EUVD" }}<span class="badge badge-cyan" title="Flagged actively exploited in ENISA EU Vulnerability Database">🇪🇺 ENISA</span>{{ else if eq . "VulnCheck KEV" }}<span class="badge badge-warn">VULNCHECK</span>{{ end }}
+                    {{ if eq . "ENISA EUVD" }}<span class="badge badge-cyan" title="Flagged actively exploited in ENISA EU Vulnerability Database">🇪🇺 ENISA</span>{{ else if eq . "Shadowserver KEV" }}<span class="badge badge-danger" title="Active internet exploitation observed by Shadowserver">🌑 Shadowserver</span>{{ else if eq . "CIRCL KEV" }}<span class="badge badge-cyan" title="Flagged actively exploited in CIRCL Vulnerability-Lookup">🔍 CIRCL</span>{{ else if eq . "VulnCheck KEV" }}<span class="badge badge-warn">VULNCHECK</span>{{ end }}
                   {{ end }}
                 {{ end }}
                 {{ if $kevInfra.matched }}<span class="badge badge-infra-{{ $kevInfra.tier }}">{{ $kevInfra.label }}</span>{{ else if $kevProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
@@ -404,7 +410,8 @@
                 {{ if $isStdCve }}
                   <a class="kev-cve" href="{{ printf "/cve/?id=%s" .cveID | relURL }}" title="Open live CVE breakdown, affected versions & KQL">{{ .cveID }}</a>
                 {{ else }}
-                  <a class="kev-cve" href="{{ .advisoryUrl | default .url }}" target="_blank" rel="noopener noreferrer" title="Open non-CVE advisory">{{ .cveID }}</a>
+                  <a class="kev-cve" href="{{ .advisoryUrl | default .url }}" target="_blank" rel="noopener noreferrer" title="Open non-CVE advisory ({{ .source }})">{{ .cveID }}</a>
+                  <span class="badge badge-cyan" title="Non-CVE vulnerability ID tracked via {{ .source }}">NON-CVE</span>
                 {{ end }}
                 {{ if $cveInfra.matched }}<span class="badge badge-infra-{{ $cveInfra.tier }}">{{ $cveInfra.label }}</span>{{ else if $cveProd.isCloud }}<span class="badge badge-infra-cloud">☁ CLOUD</span>{{ end }}
                 {{ if $isStdCve }}

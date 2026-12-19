@@ -189,19 +189,25 @@
     <div class="search-dialog silence-studio-dialog">
       <div class="hunt-picker-head" style="padding:0.95rem 1.15rem 0.7rem; margin-bottom:0; border-bottom:1px solid var(--border); flex-shrink:0;">
         <div>
-          <span class="badge badge-accent">🎛 FEED HYGIENE · SILENCE PACKS &amp; EXCLUSIONS</span>
+          <div style="display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap;">
+            <span class="badge badge-accent">🎛 FEED HYGIENE · SILENCE PACKS &amp; EXCLUSIONS</span>
+            <span class="badge badge-muted" id="silence-impact-badge">0 items hidden</span>
+          </div>
           <h3 class="hunt-picker-title">Clean Up Your Live Threat Radar</h3>
-          <p class="hunt-picker-sub">Toggle 1-click noise-reduction packs or click vendors you don't run to hide them from your dashboard. Everything stays 100% searchable via <kbd>⌘K</kbd> and can be exported to share with your team.</p>
+          <p class="hunt-picker-sub">Start with a 1-click SOC preset, toggle noise-reduction packs, or silence vendors you don't run. Everything stays 100% searchable via <kbd>⌘K</kbd> and exports cleanly to share with your team.</p>
         </div>
         <button type="button" id="verified-close" class="icon-btn" aria-label="Close">×</button>
       </div>
 
       <div class="silence-studio-scroll">
-        <!-- 1. One-Click Noise Silence Packs -->
+        <!-- 1. One-Click Noise Silence Packs + SOC Starter Presets -->
         <div class="silence-section">
-          <div class="silence-sec-head">
-            <span class="mono verified-group-head" style="margin:0;">⚡ 1-Click Noise Silence Packs (Uncommon / High-Noise Apps)</span>
-            <span class="metric-dim mono" style="font-size:0.7rem;">Click to toggle on/off</span>
+          <div class="silence-sec-head" style="flex-wrap:wrap; gap:0.45rem;">
+            <span class="mono verified-group-head" style="margin:0;">⚡ 1-Click Noise Silence Packs</span>
+            <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+              <button type="button" class="mini-tab" data-silence-preset="corp-soc" title="Hides SOHO/IoT, CMS/WordPress, Niche PHP, Browsers, OT/ICS, NAS/Printers & Dev Packages — keeps Enterprise Infra, Microsoft, Cloud & Security vendors">🏢 Corporate SOC Preset</button>
+              <button type="button" class="mini-tab" data-silence-preset="cloud-devsecops" title="Hides SOHO/IoT, Niche PHP, Browsers, OT/ICS & NAS/Printers — keeps Cloud, Linux & Dev Packages (PyPI/npm/Rust)">☁ Cloud / DevSecOps Preset</button>
+            </div>
           </div>
           <div id="silence-packs-grid" class="silence-packs-grid"></div>
         </div>
@@ -217,6 +223,7 @@
             <button type="button" class="mini-tab" data-silence-cat="infra">Servers &amp; Virt</button>
             <button type="button" class="mini-tab" data-silence-cat="apps">Enterprise Apps</button>
             <button type="button" class="mini-tab" data-silence-cat="cloud">Cloud &amp; DB</button>
+            <button type="button" class="mini-tab" data-silence-cat="ot">OT / NAS / Linux</button>
           </div>
           <div id="silence-cat-chips" class="cve-quick-chips" style="margin-bottom:0.65rem;"></div>
 

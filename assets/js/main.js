@@ -509,44 +509,71 @@
       id: "soho-routers",
       icon: "🌐",
       name: "Consumer / SOHO Routers & IoT",
-      desc: "Tenda, TOTOLINK, D-Link, TP-Link, Netgear, Linksys, DrayTek, Wavlink, Hikvision, Dahua",
-      terms: ["tenda", "totolink", "d-link", "tp-link", "netgear", "linksys", "draytek", "wavlink", "trendnet", "lb-link", "cudy", "mercusys", "hikvision", "dahua", "asus router", "edimax", "toto-link"]
+      desc: "Tenda, TOTOLINK, D-Link, TP-Link, Netgear, Linksys, DrayTek, Wavlink, Hikvision, Dahua, IP Cameras",
+      terms: ["tenda", "totolink", "toto-link", "d-link", "tp-link", "netgear", "linksys", "draytek", "wavlink", "trendnet", "lb-link", "cudy", "mercusys", "hikvision", "dahua", "asus router", "asuswrt", "belkin", "edimax", "reolink", "foscam", "ip camera", "smart home"]
     },
     {
       id: "cms-plugins",
       icon: "📝",
       name: "CMS, Blogs & Website Plugins",
-      desc: "WordPress, Elementor, WooCommerce, Drupal, Joomla, Magento, PrestaShop, TYPO3, Moodle",
-      terms: ["wordpress", "elementor", "woocommerce", "drupal", "joomla", "magento", "prestashop", "typo3", "craft cms", "moodle", "phpbb", "mediawiki", "wp-content", "wordpress plugin"]
+      desc: "WordPress, Elementor, WooCommerce, Drupal, Joomla, Magento, PrestaShop, TYPO3, Moodle, OpenCart",
+      terms: ["wordpress", "elementor", "woocommerce", "drupal", "joomla", "magento", "prestashop", "typo3", "craft cms", "moodle", "phpbb", "mediawiki", "wp-content", "wordpress plugin", "opencart", "ghost cms", "concrete cms", "strapi"]
     },
     {
       id: "niche-php",
       icon: "🧪",
       name: "Niche PHP / Hobby & Self-Hosted Apps",
-      desc: "SourceCodester, Code-Projects, PHPGurukul, Campcodes, Kashipara, Dolibarr, GLPI, osTicket, Liferay",
-      terms: ["code-projects", "sourcecodester", "phpgurukul", "campcodes", "kashipara", "1000 projects", "oretnom23", "itsourcecode", "dolibarr", "glpi", "osticket", "liferay", "matomo", "owncloud", "nextcloud"]
+      desc: "SourceCodester, Code-Projects, PHPGurukul, Campcodes, Kashipara, ThinkPHP, RuoYi, Dolibarr, GLPI, osTicket",
+      terms: ["code-projects", "sourcecodester", "phpgurukul", "campcodes", "kashipara", "1000 projects", "oretnom23", "itsourcecode", "phpmaker", "thinkphp", "jeecg", "ruoyi", "yonyou", "weaver e-cology", "seeyon", "school management", "hospital management", "dolibarr", "glpi", "osticket", "liferay", "matomo", "owncloud", "nextcloud"]
     },
     {
       id: "browsers-mobile",
       icon: "📱",
       name: "Browsers & Consumer Mobile/OS",
-      desc: "Chrome, Firefox, Edge, Safari, Android, iOS, iPadOS, macOS, Xiaomi, Qualcomm, MediaTek",
-      terms: ["google chrome", "chromium", "mozilla firefox", "microsoft edge", "apple safari", "android", "ipados", "macos", "xiaomi", "qualcomm", "mediatek", "samsung mobile"]
+      desc: "Chrome, Firefox, Edge, Safari, Android, iOS, iPadOS, macOS, Xiaomi, Qualcomm, MediaTek, Samsung",
+      terms: ["google chrome", "chromium", "mozilla firefox", "microsoft edge", "apple safari", "webkit", "android", "ipados", "macos", "xiaomi", "qualcomm", "mediatek", "samsung mobile", "huawei", "opera browser", "brave browser"]
     },
     {
       id: "ot-industrial",
       icon: "🏭",
-      name: "Industrial / OT & Healthcare Niche",
-      desc: "Siemens, Schneider Electric, Rockwell, Honeywell, Mitsubishi, ABB, Yokogawa, Advantech, Moxa",
-      terms: ["siemens", "schneider electric", "rockwell automation", "honeywell", "mitsubishi electric", "yokogawa", "advantech", "moxa", "delta electronics", "philips healthcare", "ge healthcare"]
+      name: "Industrial / OT, CISA ICS & Healthcare",
+      desc: "CISA ICS, Siemens, Schneider Electric, Rockwell, Honeywell, ABB, Mitsubishi, Delta, Yokogawa, Advantech, Moxa",
+      terms: ["cisa ics", "icsa-", "icsma-", "scada", "siemens", "schneider electric", "rockwell automation", "allen-bradley", "honeywell", "mitsubishi electric", "yokogawa", "advantech", "moxa", "delta electronics", "hitachi energy", "omron", "emerson", "ge vernova", "beckhoff", "wago", "phoenix contact", "philips healthcare", "ge healthcare", "baxter", "medtronic"]
+    },
+    {
+      id: "dev-packages",
+      icon: "📦",
+      name: "Open-Source Dev Packages (PyPI/npm/Rust/Go)",
+      desc: "PYSEC, RustSec, npm, PyPI, Cargo, RubyGems, Packagist, Composer, NuGet, Go modules (non-infra dev libs)",
+      terms: ["pysec-", "rustsec-", "pypi", "rubygems", "packagist", "crates.io", "cargo", "nuget", "npm package", "python package", "rustsec"]
+    },
+    {
+      id: "nas-printers",
+      icon: "💾",
+      name: "Consumer / SMB NAS & Office Printers",
+      desc: "QNAP, Synology, Asustor, TerraMaster, WD My Cloud, HP/Canon/Brother/Xerox/Ricoh/Lexmark/Kyocera printers",
+      terms: ["qnap", "synology", "asustor", "terramaster", "wd my cloud", "western digital", "buffalo nas", "hp printer", "laserjet", "canon printer", "brother printer", "xerox", "ricoh", "lexmark", "kyocera", "konica minolta", "epson"]
+    },
+    {
+      id: "linux-distros",
+      icon: "🐧",
+      name: "Linux Distro Advisories (Ubuntu/Debian/RHSA)",
+      desc: "Ubuntu USN, Debian DSA, Red Hat RHSA, SUSE, Fedora, Alpine (handy for Windows-only shops)",
+      terms: ["ubuntu usn", "usn-", "debian dsa", "dsa-", "red hat rhsa", "rhsa-", "canonical", "suse linux", "fedora", "alpine linux"]
     }
   ];
 
+  const SILENCE_PRESETS = {
+    "corp-soc": ["soho-routers", "cms-plugins", "niche-php", "browsers-mobile", "ot-industrial", "nas-printers", "dev-packages"],
+    "cloud-devsecops": ["soho-routers", "niche-php", "browsers-mobile", "ot-industrial", "nas-printers"]
+  };
+
   const VENDOR_CATALOG = {
-    net: ["Cisco", "Fortinet", "Palo Alto", "Juniper", "Ivanti", "Citrix", "F5", "SonicWall", "Ubiquiti", "Check Point", "WatchGuard", "Barracuda", "Sophos", "Zscaler", "Netskope"],
-    infra: ["VMware", "Dell", "HPE", "Supermicro", "Lenovo", "Veeam", "Nutanix", "Proxmox"],
-    apps: ["Oracle", "SAP", "Atlassian", "GitLab", "Jenkins", "Adobe", "ServiceNow", "SolarWinds", "Salesforce", "IBM", "Red Hat", "SUSE", "WordPress", "Apple"],
-    cloud: ["PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Elastic", "Kubernetes", "Docker", "HashiCorp", "Grafana", "AWS", "Google Cloud", "Cloudflare"]
+    net: ["Cisco", "Fortinet", "Palo Alto Networks", "Juniper", "Ivanti", "Citrix", "F5", "SonicWall", "Ubiquiti", "Cloudflare", "Zscaler", "Netskope", "Check Point", "WatchGuard", "Barracuda", "Sophos", "Aruba", "MikroTik", "Zyxel", "OpenVPN"],
+    infra: ["Microsoft", "VMware", "Dell", "HPE", "Supermicro", "Lenovo", "Veeam", "Nutanix", "Proxmox", "NetApp", "Commvault", "Rubrik", "Cohesity"],
+    apps: ["Okta", "Oracle", "SAP", "Atlassian", "GitLab", "Jenkins", "Adobe", "ServiceNow", "SolarWinds", "ManageEngine", "Progress", "CrowdStrike", "Splunk", "Tenable", "Salesforce", "IBM", "WordPress", "Apple"],
+    cloud: ["AWS", "Google Cloud", "Azure", "Cloudflare", "Kubernetes", "Docker", "HashiCorp", "Grafana", "PostgreSQL", "MySQL", "MariaDB", "MongoDB", "Redis", "Elastic", "NGINX", "Apache", "PHP", "Node.js", "Python"],
+    ot: ["Siemens", "Schneider Electric", "Rockwell Automation", "Honeywell", "ABB", "Mitsubishi Electric", "Delta Electronics", "Hitachi Energy", "QNAP", "Synology", "Ubuntu", "Debian", "Red Hat", "SUSE"]
   };
 
   const normSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -670,12 +697,39 @@
     if (b90) b90.textContent = `9.0+ (${c90})`;
   };
 
+  const updateKevTabCounts = (verified, hVendors, hProducts, activePacks) => {
+    if (kevHomeItems.length === 0) return;
+    let cFresh = 0, cKev = 0, cVend = 0, cCert = 0, cAll = 0;
+    kevHomeItems.forEach((item) => {
+      if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) return;
+      const isFresh = item.dataset.fresh === "true";
+      const isAdv = item.dataset.ncsc === "true";
+      const isVendorPsirt = item.dataset.advKind === "vendor";
+      cAll++;
+      if (isFresh) cFresh++;
+      if (!isAdv) cKev++;
+      if (isAdv && isVendorPsirt) cVend++;
+      if (isAdv && !isVendorPsirt) cCert++;
+    });
+    const bFresh = document.querySelector('[data-kev-mode="fresh"]');
+    const bKev = document.querySelector('[data-kev-mode="kev-only"]');
+    const bVend = document.querySelector('[data-kev-mode="vendor-psirt"]');
+    const bCert = document.querySelector('[data-kev-mode="cert-only"]');
+    const bAll = document.querySelector('[data-kev-mode="recent"]');
+    if (bFresh) bFresh.textContent = `48h (${cFresh})`;
+    if (bKev) bKev.textContent = `🔥 KEV (${cKev})`;
+    if (bVend) bVend.textContent = `📡 Vendors (${cVend})`;
+    if (bCert) bCert.textContent = `🏛 CERTs (${cCert})`;
+    if (bAll) bAll.textContent = `All (${cAll})`;
+  };
+
   const applyHomeKevFilters = () => {
     if (kevHomeItems.length === 0) return;
     const verified = getVerifiedCves();
     const hVendors = getHiddenVendors();
     const hProducts = getHiddenProducts();
     const activePacks = getActivePackObjs();
+    updateKevTabCounts(verified, hVendors, hProducts, activePacks);
     let visible = 0;
     kevHomeItems.forEach((item) => {
       if (isItemSuppressed(item, verified, hVendors, hProducts, activePacks)) {
@@ -697,8 +751,10 @@
       } else {
         const hide =
           (activeKevMode === "fresh" && !isFresh) ||
+          (activeKevMode === "kev-only" && isNcsc) ||
           (activeKevMode === "ncsc" && !isNcsc) ||
-          (activeKevMode === "vendor-psirt" && !isVendorPsirt) ||
+          (activeKevMode === "vendor-psirt" && !(isNcsc && isVendorPsirt)) ||
+          (activeKevMode === "cert-only" && !(isNcsc && !isVendorPsirt)) ||
           (activeKevMode === "infra" && !isInfra) ||
           (activeKevMode === "cloud" && !isCloud);
         show = !hide;
@@ -2234,21 +2290,35 @@
   const renderCategoryVendorChips = () => {
     if (!catChipsEl) return;
     const vendorMap = getHiddenVendors();
+    const allCards = [...kevHomeItems, ...cvssHomeItems];
+    // Precompute live hit counts across the current dashboard for every vendor
+    const liveCounts = new Map();
+    allCards.forEach((el) => {
+      const label = (el.dataset.vendorLabel || "").trim();
+      if (!label || label.length < 2) return;
+      const key = normSlug(label);
+      if (!liveCounts.has(key)) liveCounts.set(key, { label, count: 0 });
+      liveCounts.get(key).count += 1;
+    });
+
     let list = [];
     if (activeSilenceCat === "live") {
-      const counts = new Map();
-      [...kevHomeItems, ...cvssHomeItems].forEach((el) => {
-        const label = (el.dataset.vendorLabel || "").trim();
-        if (!label || label.length < 2) return;
-        const key = normSlug(label);
-        if (!counts.has(key)) counts.set(key, { label, count: 0 });
-        counts.get(key).count += 1;
-      });
-      list = Array.from(counts.values())
+      list = Array.from(liveCounts.values())
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-        .slice(0, 22);
+        .slice(0, 26);
     } else {
-      list = (VENDOR_CATALOG[activeSilenceCat] || []).map((label) => ({ label, count: 0 }));
+      list = (VENDOR_CATALOG[activeSilenceCat] || []).map((label) => {
+        const k = normSlug(label);
+        let hits = liveCounts.get(k)?.count || 0;
+        if (!hits) {
+          const low = label.toLowerCase();
+          hits = allCards.filter((el) => {
+            const vk = normSlug(el.dataset.vendor || el.dataset.vendorLabel || "");
+            return (vk && (vk === k || vk.includes(k) || k.includes(vk))) || (el.dataset.vendorLabel || "").toLowerCase().includes(low);
+          }).length;
+        }
+        return { label, count: hits };
+      });
     }
 
     if (!list.length) {
@@ -2278,6 +2348,17 @@
   const renderVerifiedModal = () => {
     renderSilencePacks();
     renderCategoryVendorChips();
+    const impactBadge = document.getElementById("silence-impact-badge");
+    if (impactBadge) {
+      const verified = getVerifiedCves();
+      const hVendors = getHiddenVendors();
+      const hProducts = getHiddenProducts();
+      const activePacks = getActivePackObjs();
+      const allCards = [...kevHomeItems, ...cvssHomeItems];
+      const hiddenTotal = allCards.filter((el) => isItemSuppressed(el, verified, hVendors, hProducts, activePacks)).length;
+      impactBadge.textContent = `${hiddenTotal} of ${allCards.length} items hidden`;
+      impactBadge.className = `badge ${hiddenTotal > 0 ? "badge-warn" : "badge-muted"}`;
+    }
     if (!verifiedListEl) return;
     const cveMap = getVerifiedCves();
     const vendorMap = getHiddenVendors();
@@ -2372,6 +2453,16 @@
     const vClose = document.getElementById("verified-close");
     if (vClose) vClose.addEventListener("click", closeVerifiedModal);
     verifiedModal.addEventListener("click", (e) => { if (e.target === verifiedModal) closeVerifiedModal(); });
+
+    document.querySelectorAll("[data-silence-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ids = SILENCE_PRESETS[btn.dataset.silencePreset] || [];
+        const next = {};
+        ids.forEach((id) => { next[id] = true; });
+        saveSilencePacks(next);
+        refreshAllSuppressions();
+      });
+    });
 
     document.querySelectorAll("[data-silence-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
