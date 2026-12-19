@@ -824,13 +824,16 @@ parse_advisory_rss() {
           else
             item_subtype="cyber"
           fi
-          cisa_cvss="$(printf '%s' "$full_desc" | grep -oE 'CVSS v[34](\.[01])?[^0-9]{0,12}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
+          cisa_cvss="$(printf '%s' "$full_desc" | sed -E 's/CVSS[[:space:]]*v?[0-9]+(\.[0-9]+)?/CVSS_SCORE /gi' | grep -oE 'CVSS_SCORE[^0-9]{0,24}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
           [ -n "$cisa_cvss" ] && item_cvss="$cisa_cvss"
 
-          cisa_vendor="$(printf '%s' "$full_desc" | sed -nE 's/.*Vendors?:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-60)"
-          cisa_equip="$(printf '%s' "$full_desc" | sed -nE 's/.*Equipment:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-80)"
-          cisa_vuln="$(printf '%s' "$full_desc" | sed -nE 's/.*Vulnerabilit(y|ies):[[:space:]]*([^|;]+).*/\2/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-140)"
-          cisa_attn="$(printf '%s' "$full_desc" | sed -nE 's/.*ATTENTION:[[:space:]]*([^|;]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-100)"
+          # Use non-greedy first occurrence by slicing at EXECUTIVE SUMMARY if present
+          cisa_exec="$(printf '%s' "$full_desc" | sed -E 's/.*EXECUTIVE SUMMARY//i; s/2\.[[:space:]]*RISK EVALUATION.*//i')"
+          [ -z "$cisa_exec" ] && cisa_exec="$full_desc"
+          cisa_vendor="$(printf '%s' "$cisa_exec" | sed -nE 's/.*Vendors?[[:space:]:|]+([^|;]+).*/\1/p' | sed 's/^[[:space:]:|-]*//; s/[[:space:]:|-]*$//' | cut -c1-60)"
+          cisa_equip="$(printf '%s' "$cisa_exec" | sed -nE 's/.*Equipment[[:space:]:|]+([^|;]+).*/\1/p' | sed 's/^[[:space:]:|-]*//; s/[[:space:]:|-]*$//' | cut -c1-80)"
+          cisa_vuln="$(printf '%s' "$cisa_exec" | sed -nE 's/.*Vulnerabilit(y|ies)[[:space:]:|]+([^|;]+).*/\2/p' | sed 's/^[[:space:]:|-]*//; s/[[:space:]:|-]*$//' | cut -c1-140)"
+          cisa_attn="$(printf '%s' "$cisa_exec" | sed -nE 's/.*ATTENTION[[:space:]:|]+([^|;]+).*/\1/p' | sed 's/^[[:space:]:|-]*//; s/[[:space:]:|-]*$//' | cut -c1-100)"
           cisa_risk="$(printf '%s' "$full_desc" | sed -nE 's/.*2\.[[:space:]]*RISK EVALUATION[[:space:]|:-]*([^|]+).*/\1/p' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | cut -c1-180)"
 
           if [ -n "$cisa_vendor" ]; then item_vendor="$cisa_vendor"; fi
@@ -859,7 +862,7 @@ parse_advisory_rss() {
 
         # Extract CVSS from vendor advisory descriptions if present and not already set
         if [ -z "$item_cvss" ]; then
-          cand_cvss="$(printf '%s' "$full_desc" | grep -oE 'CVSS[^0-9]{0,16}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
+          cand_cvss="$(printf '%s' "$full_desc" | sed -E 's/CVSS[[:space:]]*v?[0-9]+(\.[0-9]+)?/CVSS_SCORE /gi' | grep -oE 'CVSS_SCORE[^0-9]{0,24}(10\.0|[0-9]\.[0-9])' | grep -oE '(10\.0|[0-9]\.[0-9])$' | head -n 1 || true)"
           [ -n "$cand_cvss" ] && item_cvss="$cand_cvss"
         fi
 
