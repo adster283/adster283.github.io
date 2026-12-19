@@ -165,8 +165,14 @@
           byCve.set(item.cveID, {
             ...prev,
             inKev: prev.inKev || item.inKev,
-            isNcscNz: prev.isNcscNz || item.isNcscNz,
-            score: prev.score || item.score,
+            isAdvisory: prev.isAdvisory || item.isAdvisory,
+            advisorySource: prev.advisorySource || item.advisorySource || "",
+            advisoryKind: prev.advisoryKind || item.advisoryKind || "",
+            vendor: prev.vendor || item.vendor || "",
+            product: prev.product || item.product || "",
+            score: Math.max(parseFloat(prev.score || 0), parseFloat(item.score || 0)) > 0
+              ? String(Math.max(parseFloat(prev.score || 0), parseFloat(item.score || 0)).toFixed(1))
+              : "",
             epss: prev.epss !== "" && prev.epss != null ? prev.epss : item.epss,
             epssPct: prev.epssPct || item.epssPct,
             kind: (prev.inKev || item.inKev) && (prev.score || item.score) ? "KEV + CVSS" : (prev.inKev || item.inKev ? "KEV" : prev.kind),
@@ -175,29 +181,12 @@
         }
       });
 
-      const nowMs = Date.now();
       const allDeduped = Array.from(byCve.values())
         .map((it) => ({ ...it, ts: parseUtcMs(it.publishedAt) }))
         .sort((a, b) => b.ts - a.ts);
 
-      const H8 = 8 * 3600 * 1000;
-      const H24 = 24 * 3600 * 1000;
+      const H3 = 3 * 3600 * 1000;
       const H48 = 48 * 3600 * 1000;
-
-      let activeItems = allDeduped.filter((it) => it.ts > 0 && (nowMs - it.ts) <= H8);
-      let windowLabel = "FLASH · 8H";
-      if (activeItems.length === 0) {
-        activeItems = allDeduped.filter((it) => it.ts > 0 && (nowMs - it.ts) <= H24);
-        windowLabel = "FLASH · 24H";
-      }
-      if (activeItems.length === 0) {
-        activeItems = allDeduped.filter((it) => it.ts > 0 && (nowMs - it.ts) <= H48).slice(0, 10);
-        windowLabel = "FLASH · 48H";
-      }
-      if (activeItems.length === 0) {
-        activeItems = allDeduped.slice(0, 8);
-        windowLabel = "TOP ALERTS";
-      }
 
       const formatAge = (ts) => {
         if (!ts) return "";
@@ -221,112 +210,148 @@
       const pauseBtn = document.getElementById("flash-pause");
       const closeBtn = document.getElementById("flash-close");
 
-      if (activeItems.length === 0) {
-        flashBanner.classList.add("is-hidden");
-      } else {
-        if (labelEl) labelEl.textContent = windowLabel;
-        let idx = 0;
-        let paused = false;
-        let hovered = false;
-        const INTERVAL_MS = 5500;
-        let elapsed = 0;
-        let lastTick = performance.now();
+      let activeItems = [];
+      let idx = 0;
+      let paused = false;
+      let hovered = false;
+      let dismissed = false;
+      const INTERVAL_MS = 5500;
+      let elapsed = 0;
+      let lastTick = performance.now();
 
-        const buildFlashBadges = (it) => {
-          const parts = [];
-          if (it.isNcscNz) {
-            parts.push('<span class="badge badge-cyan">✦ NCSC NZ</span>');
+      const buildFlashBadges = (it) => {
+        const parts = [];
+        if (it.isAdvisory) {
+          const srcLbl = it.advisorySource || "Advisory";
+          const icon = it.advisoryKind === "vendor" ? "📡" : "✦";
+          parts.push(`<span class="badge ${it.advisoryKind === "vendor" ? "badge-accent" : "badge-cyan"}">${icon} ${escapeHtml(srcLbl)}</span>`);
+        }
+        if (it.score) {
+          const sc = parseFloat(it.score);
+          const cls = sc >= 9.8 ? "cvss-pill cvss-max" : "cvss-pill cvss-high";
+          parts.push(`<span class="${cls}">CVSS ${escapeHtml(it.score)}</span>`);
+        }
+        if (it.inKev) {
+          parts.push('<span class="badge badge-danger">KEV EXPLOITED</span>');
+        }
+        const live = epssRegistry[it.cveID];
+        const epssVal = live ? live.epss : (it.epss !== "" && it.epss != null ? parseFloat(it.epss) : null);
+        if (epssVal !== null && !Number.isNaN(epssVal)) {
+          parts.push(`<span class="epss-pill ${formatEpssClass(epssVal)}">EPSS ${escapeHtml(formatEpssPct(epssVal))}</span>`);
+        }
+        return parts.join("");
+      };
+
+      const renderSlide = (newIdx, animate = true) => {
+        if (activeItems.length === 0) return;
+        idx = (newIdx + activeItems.length) % activeItems.length;
+        const it = activeItems[idx];
+        const apply = () => {
+          if (linkEl) {
+            linkEl.href = it.url || "#";
+            if (String(it.url || "").startsWith("/")) {
+              linkEl.removeAttribute("target");
+              linkEl.removeAttribute("rel");
+            } else {
+              linkEl.target = "_blank";
+              linkEl.rel = "noopener";
+            }
           }
-          if (it.score) {
-            const cls = parseFloat(it.score) >= 9.8 ? "cvss-pill cvss-max" : "cvss-pill cvss-high";
-            parts.push(`<span class="${cls}">${escapeHtml(it.score)}</span>`);
-          }
-          if (it.inKev) {
-            parts.push('<span class="badge badge-danger">CISA KEV</span>');
-          }
-          const live = epssRegistry[it.cveID];
-          const epssVal = live ? live.epss : (it.epss !== "" && it.epss != null ? parseFloat(it.epss) : null);
-          if (epssVal !== null && !Number.isNaN(epssVal)) {
-            parts.push(`<span class="epss-pill ${formatEpssClass(epssVal)}">EPSS ${escapeHtml(formatEpssPct(epssVal))}</span>`);
-          }
-          return parts.join("");
+          if (badgesEl) badgesEl.innerHTML = buildFlashBadges(it);
+          if (cveEl) cveEl.textContent = it.cveID;
+          if (textEl) textEl.textContent = it.summary;
+          if (ageEl) ageEl.textContent = formatAge(it.ts);
+          if (counterEl) counterEl.textContent = `${idx + 1} / ${activeItems.length}`;
+          elapsed = 0;
+          if (progressBar) progressBar.style.width = "0%";
         };
 
-        const renderSlide = (newIdx, animate = true) => {
-          idx = (newIdx + activeItems.length) % activeItems.length;
-          const it = activeItems[idx];
-          const apply = () => {
-            if (linkEl) {
-              linkEl.href = it.url || "#";
-              if (String(it.url || "").startsWith("/")) {
-                linkEl.removeAttribute("target");
-                linkEl.removeAttribute("rel");
-              } else {
-                linkEl.target = "_blank";
-                linkEl.rel = "noopener";
-              }
-            }
-            if (badgesEl) badgesEl.innerHTML = buildFlashBadges(it);
-            if (cveEl) cveEl.textContent = it.cveID;
-            if (textEl) textEl.textContent = it.summary;
-            if (ageEl) ageEl.textContent = formatAge(it.ts);
-            if (counterEl) counterEl.textContent = `${idx + 1} / ${activeItems.length}`;
-            elapsed = 0;
-            if (progressBar) progressBar.style.width = "0%";
-          };
-
-          if (animate && linkEl) {
-            linkEl.classList.add("is-fading");
-            setTimeout(() => {
-              apply();
-              linkEl.classList.remove("is-fading");
-            }, 160);
-          } else {
+        if (animate && linkEl) {
+          linkEl.classList.add("is-fading");
+          setTimeout(() => {
             apply();
-          }
-        };
+            linkEl.classList.remove("is-fading");
+          }, 160);
+        } else {
+          apply();
+        }
+      };
 
-        refreshFlashBadges = () => {
-          if (badgesEl && activeItems[idx]) {
-            badgesEl.innerHTML = buildFlashBadges(activeItems[idx]);
-          }
-        };
+      // Strictly high-signal filter: ONLY CVSS 10.0 in last 48h OR brand-new KEV/Advisory/CVE in last 3h. Hidden if empty!
+      window.__secnotesRefreshFlash = (isSuppressedFn) => {
+        if (dismissed) {
+          flashBanner.classList.add("is-hidden");
+          return;
+        }
+        const nowMs = Date.now();
+        let hasCvss10 = false;
+        let hasFresh3h = false;
 
+        activeItems = allDeduped.filter((it) => {
+          if (!it.ts) return false;
+          const age = nowMs - it.ts;
+          if (age < -3600000) return false; // ignore far-future clock skew
+          const isCvss10 = parseFloat(it.score || "0") >= 10.0 && age <= H48;
+          const isFresh3h = age <= H3;
+          if (!isCvss10 && !isFresh3h) return false;
+          if (typeof isSuppressedFn === "function" && isSuppressedFn(it)) return false;
+          if (isCvss10) hasCvss10 = true;
+          if (isFresh3h) hasFresh3h = true;
+          return true;
+        });
+
+        if (activeItems.length === 0) {
+          flashBanner.classList.add("is-hidden");
+          return;
+        }
+
+        const windowLabel = (hasCvss10 && hasFresh3h)
+          ? "🚨 BREAKING · <3H & CVSS 10"
+          : (hasCvss10 ? "🚨 CVSS 10.0 · 48H" : "⚡ BREAKING · <3H");
+        if (labelEl) labelEl.textContent = windowLabel;
+        flashBanner.classList.remove("is-hidden");
         renderSlide(0, false);
+      };
 
-        const step = (now) => {
-          const dt = now - lastTick;
-          lastTick = now;
-          if (!paused && !hovered && activeItems.length > 1 && !flashBanner.classList.contains("is-hidden")) {
-            elapsed += dt;
-            if (progressBar) {
-              progressBar.style.width = `${Math.min(100, (elapsed / INTERVAL_MS) * 100)}%`;
-            }
-            if (elapsed >= INTERVAL_MS) {
-              renderSlide(idx + 1, true);
-            }
+      refreshFlashBadges = () => {
+        if (badgesEl && activeItems[idx]) {
+          badgesEl.innerHTML = buildFlashBadges(activeItems[idx]);
+        }
+      };
+
+      const step = (now) => {
+        const dt = now - lastTick;
+        lastTick = now;
+        if (!paused && !hovered && activeItems.length > 1 && !flashBanner.classList.contains("is-hidden")) {
+          elapsed += dt;
+          if (progressBar) {
+            progressBar.style.width = `${Math.min(100, (elapsed / INTERVAL_MS) * 100)}%`;
           }
-          requestAnimationFrame(step);
-        };
+          if (elapsed >= INTERVAL_MS) {
+            renderSlide(idx + 1, true);
+          }
+        }
         requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
 
-        flashBanner.addEventListener("mouseenter", () => { hovered = true; });
-        flashBanner.addEventListener("mouseleave", () => { hovered = false; });
+      flashBanner.addEventListener("mouseenter", () => { hovered = true; });
+      flashBanner.addEventListener("mouseleave", () => { hovered = false; });
 
-        if (prevBtn) prevBtn.addEventListener("click", () => renderSlide(idx - 1, true));
-        if (nextBtn) nextBtn.addEventListener("click", () => renderSlide(idx + 1, true));
-        if (pauseBtn) {
-          pauseBtn.addEventListener("click", () => {
-            paused = !paused;
-            pauseBtn.textContent = paused ? "▶" : "⏸";
-            pauseBtn.setAttribute("aria-label", paused ? "Resume cycling" : "Pause cycling");
-          });
-        }
-        if (closeBtn) {
-          closeBtn.addEventListener("click", () => {
-            flashBanner.classList.add("is-hidden");
-          });
-        }
+      if (prevBtn) prevBtn.addEventListener("click", () => renderSlide(idx - 1, true));
+      if (nextBtn) nextBtn.addEventListener("click", () => renderSlide(idx + 1, true));
+      if (pauseBtn) {
+        pauseBtn.addEventListener("click", () => {
+          paused = !paused;
+          pauseBtn.textContent = paused ? "▶" : "⏸";
+          pauseBtn.setAttribute("aria-label", paused ? "Resume cycling" : "Pause cycling");
+        });
+      }
+      if (closeBtn) {
+        closeBtn.addEventListener("click", () => {
+          dismissed = true;
+          flashBanner.classList.add("is-hidden");
+        });
       }
     } catch (_) {
       flashBanner.classList.add("is-hidden");
@@ -2177,11 +2202,40 @@
   let undoTimer = null;
 
   const closeVerifiedModal = () => { if (verifiedModal) verifiedModal.classList.remove("open"); };
+  const isFlashItemSuppressed = (it) => {
+    const verified = getVerifiedCves();
+    const hVendors = getHiddenVendors();
+    const hProducts = getHiddenProducts();
+    const activePacks = getActivePackObjs();
+    const id = String(it.cveID || "").trim().toUpperCase();
+    if (id && verified[id]) return true;
+    const txt = `${it.vendor || ""} ${it.product || ""} ${it.advisorySource || ""} ${it.summary || ""} ${id}`.toLowerCase();
+    if (activePacks.some((p) => p.terms.some((term) => txt.includes(term)))) return true;
+    for (const [vk, info] of Object.entries(hVendors)) {
+      const lbl = String(info?.label || vk).toLowerCase();
+      const ivk = normSlug(it.vendor || "");
+      if (ivk && (ivk === vk || ivk.includes(vk) || vk.includes(ivk))) return true;
+      if (lbl.length >= 3 && txt.includes(lbl)) return true;
+    }
+    for (const [pk, info] of Object.entries(hProducts)) {
+      const lbl = String(info?.label || pk).toLowerCase();
+      if (lbl.length >= 3 && txt.includes(lbl)) return true;
+    }
+    return false;
+  };
+
+  const syncFlashBanner = () => {
+    if (typeof window.__secnotesRefreshFlash === "function") {
+      window.__secnotesRefreshFlash(isFlashItemSuppressed);
+    }
+  };
+
   const refreshAllSuppressions = () => {
     syncVerifiedPill();
     applyHomeKevFilters();
     applyHomeCvssFilters();
     rebuildVendorRadarStrip();
+    syncFlashBanner();
     renderVerifiedModal();
     if (onTvFilterChanged) onTvFilterChanged();
   };
@@ -2520,20 +2574,224 @@
         refreshAllSuppressions();
       });
     }
+    const ioStatusEl = document.getElementById("silence-io-status");
+    const setIoStatus = (msg, ok = true) => {
+      if (!ioStatusEl) return;
+      ioStatusEl.textContent = msg;
+      ioStatusEl.style.color = ok ? "var(--accent)" : "var(--danger)";
+      setTimeout(() => {
+        if (ioStatusEl.textContent === msg) ioStatusEl.style.color = "";
+      }, 4500);
+    };
+
+    const buildFullSilencePayload = () => ({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      packs: getSilencePacks(),
+      vendors: getHiddenVendors(),
+      products: getHiddenProducts(),
+      cves: getVerifiedCves()
+    });
+
+    const encodeCompactSilenceToken = () => {
+      const compact = {
+        p: Object.keys(getSilencePacks()).filter((k) => getSilencePacks()[k]),
+        v: Object.values(getHiddenVendors()).map((x) => x?.label).filter(Boolean),
+        pr: Object.values(getHiddenProducts()).map((x) => x?.label).filter(Boolean),
+        c: Object.keys(getVerifiedCves()).slice(0, 40)
+      };
+      const json = JSON.stringify(compact);
+      const bytes = new TextEncoder().encode(json);
+      let bin = "";
+      bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    };
+
+    const decodeCompactSilenceToken = (tok) => {
+      const b64 = String(tok || "").replace(/-/g, "+").replace(/_/g, "/");
+      const pad = b64 + "===".slice((b64.length + 3) % 4);
+      const bin = atob(pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    };
+
+    const applyImportedSilenceConfig = (parsed, replaceMode = false) => {
+      if (!parsed || typeof parsed !== "object") return { ok: false, count: 0 };
+      const nowIso = new Date().toISOString();
+      const nextPk = replaceMode ? {} : getSilencePacks();
+      const nextV = replaceMode ? {} : getHiddenVendors();
+      const nextP = replaceMode ? {} : getHiddenProducts();
+      const nextC = replaceMode ? {} : getVerifiedCves();
+      let importedCount = 0;
+
+      // Support compact link format ({ p, v, pr, c }) AND full JSON format ({ packs, vendors, products, cves })
+      if (Array.isArray(parsed.p)) {
+        parsed.p.forEach((id) => { if (typeof id === "string" && id.trim()) { nextPk[id.trim()] = true; importedCount++; } });
+      } else if (parsed.packs && typeof parsed.packs === "object") {
+        Object.entries(parsed.packs).forEach(([k, v]) => { if (v) { nextPk[k] = true; importedCount++; } });
+      }
+
+      if (Array.isArray(parsed.v)) {
+        parsed.v.forEach((lbl) => {
+          const s = String(lbl || "").trim().slice(0, 60);
+          const nk = normSlug(s);
+          if (nk) { nextV[nk] = { label: s, reason: "Team shared config", at: nowIso }; importedCount++; }
+        });
+      } else if (parsed.vendors && typeof parsed.vendors === "object") {
+        Object.entries(parsed.vendors).forEach(([k, v]) => {
+          const nk = normSlug(k);
+          if (nk && v && typeof v === "object") {
+            nextV[nk] = { label: String(v.label || k).slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || nowIso) };
+            importedCount++;
+          }
+        });
+      }
+
+      if (Array.isArray(parsed.pr)) {
+        parsed.pr.forEach((lbl) => {
+          const s = String(lbl || "").trim().slice(0, 60);
+          const nk = normSlug(s);
+          if (nk) { nextP[nk] = { label: s, vendor: "", reason: "Team shared config", at: nowIso }; importedCount++; }
+        });
+      } else if (parsed.products && typeof parsed.products === "object") {
+        Object.entries(parsed.products).forEach(([k, v]) => {
+          const nk = normSlug(k);
+          if (nk && v && typeof v === "object") {
+            nextP[nk] = { label: String(v.label || k).slice(0, 60), vendor: String(v.vendor || "").slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || nowIso) };
+            importedCount++;
+          }
+        });
+      }
+
+      if (Array.isArray(parsed.c)) {
+        parsed.c.forEach((id) => {
+          const up = String(id || "").trim().toUpperCase();
+          if (up.length >= 4) { nextC[up] = { reason: "Team shared config", title: "", at: nowIso }; importedCount++; }
+        });
+      } else if (parsed.cves && typeof parsed.cves === "object") {
+        Object.entries(parsed.cves).forEach(([k, v]) => {
+          if (k.length >= 4 && v && typeof v === "object") {
+            nextC[k.toUpperCase()] = { reason: String(v.reason || "Imported").slice(0, 80), title: String(v.title || "").slice(0, 120), at: String(v.at || nowIso) };
+            importedCount++;
+          }
+        });
+      }
+
+      saveSilencePacks(nextPk);
+      saveHiddenVendors(nextV);
+      saveHiddenProducts(nextP);
+      saveVerifiedCves(nextC);
+      refreshAllSuppressions();
+      return { ok: true, count: importedCount };
+    };
+
+    // Auto-import shared team config from ?silence=<base64url> link on page load!
+    const sharedSilenceParam = new URLSearchParams(window.location.search).get("silence");
+    if (sharedSilenceParam) {
+      try {
+        const decoded = decodeCompactSilenceToken(sharedSilenceParam);
+        const res = applyImportedSilenceConfig(decoded, true);
+        if (res.ok) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("silence");
+          window.history.replaceState({}, "", cleanUrl.toString());
+          if (undoBarEl) {
+            undoBarEl.innerHTML = `<span class="mono" style="font-size:0.78rem;">✓ Applied shared team Silence Config (${res.count} rule${res.count === 1 ? "" : "s"})</span>`;
+            undoBarEl.classList.remove("is-hidden");
+            setTimeout(() => undoBarEl.classList.add("is-hidden"), 5500);
+          }
+        }
+      } catch (_) {}
+    }
+
+    const vShareLink = document.getElementById("verified-share-link");
+    const vShareTvLink = document.getElementById("verified-share-tv-link");
+    const vCopyJson = document.getElementById("verified-copy-json");
     const vExport = document.getElementById("verified-export");
+    const vImportToggle = document.getElementById("verified-import-toggle");
+    const vImportDrawer = document.getElementById("verified-import-drawer");
+    const vPasteArea = document.getElementById("verified-paste-json");
+    const vPasteApply = document.getElementById("verified-paste-apply");
+    const vImportBtn = document.getElementById("verified-import-btn");
+    const vImportFile = document.getElementById("verified-import-file");
+    let importReplaceMode = false; // default: Add Missing (Merge)
+
+    document.querySelectorAll("[data-import-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-import-mode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        importReplaceMode = btn.dataset.importMode === "replace";
+      });
+    });
+
+    const copyShareUrl = async (forTv = false) => {
+      try {
+        const token = encodeCompactSilenceToken();
+        const u = new URL(window.location.origin + "/");
+        if (forTv) u.searchParams.set("tv", "1");
+        u.searchParams.set("silence", token);
+        await navigator.clipboard.writeText(u.toString());
+        setIoStatus(forTv ? "✓ Copied TV Showcase link with your silence config!" : "✓ Copied 1-click team share link to clipboard!");
+      } catch (_) {
+        setIoStatus("Could not access clipboard — use Download .json instead.", false);
+      }
+    };
+    if (vShareLink) vShareLink.addEventListener("click", () => copyShareUrl(false));
+    if (vShareTvLink) vShareTvLink.addEventListener("click", () => copyShareUrl(true));
+
+    if (vCopyJson) {
+      vCopyJson.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(buildFullSilencePayload(), null, 2));
+          setIoStatus("✓ Copied JSON config to clipboard!");
+        } catch (_) {
+          setIoStatus("Could not access clipboard — use Download .json instead.", false);
+        }
+      });
+    }
     if (vExport) {
       vExport.addEventListener("click", () => {
-        const payload = { packs: getSilencePacks(), cves: getVerifiedCves(), vendors: getHiddenVendors(), products: getHiddenProducts() };
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const blob = new Blob([JSON.stringify(buildFullSilencePayload(), null, 2)], { type: "application/json" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = "secnotes-team-noise-profile.json";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        setIoStatus("✓ Downloaded secnotes-team-noise-profile.json!");
       });
     }
-    const vImportBtn = document.getElementById("verified-import-btn");
-    const vImportFile = document.getElementById("verified-import-file");
+    if (vImportToggle && vImportDrawer) {
+      vImportToggle.addEventListener("click", () => {
+        vImportDrawer.classList.toggle("is-hidden");
+        if (!vImportDrawer.classList.contains("is-hidden") && vPasteArea) vPasteArea.focus();
+      });
+    }
+    const handlePasteImport = () => {
+      const raw = String(vPasteArea?.value || "").trim();
+      if (!raw) { setIoStatus("Paste JSON config or share link first.", false); return; }
+      try {
+        let parsed;
+        if (raw.includes("silence=")) {
+          const m = raw.match(/[?&]silence=([^&#\s]+)/);
+          parsed = m ? decodeCompactSilenceToken(decodeURIComponent(m[1])) : null;
+        } else {
+          parsed = JSON.parse(raw);
+        }
+        const res = applyImportedSilenceConfig(parsed, importReplaceMode);
+        if (res.ok) {
+          if (vPasteArea) vPasteArea.value = "";
+          if (vImportDrawer) vImportDrawer.classList.add("is-hidden");
+          setIoStatus(`✓ ${importReplaceMode ? "Overrode config with" : "Added missing rules from"} pasted profile (${res.count} rules)!`);
+        } else {
+          setIoStatus("Invalid config format.", false);
+        }
+      } catch (_) {
+        setIoStatus("Invalid JSON or share link — check formatting.", false);
+      }
+    };
+    if (vPasteApply) vPasteApply.addEventListener("click", handlePasteImport);
+
     if (vImportBtn && vImportFile) {
       vImportBtn.addEventListener("click", () => vImportFile.click());
       vImportFile.addEventListener("change", async () => {
@@ -2541,47 +2799,23 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          if (parsed && typeof parsed === "object") {
-            if (parsed.packs && typeof parsed.packs === "object") {
-              const curPk = getSilencePacks();
-              Object.entries(parsed.packs).forEach(([k, v]) => { if (v) curPk[k] = true; });
-              saveSilencePacks(curPk);
-            }
-            const cvesSrc = parsed.cves && typeof parsed.cves === "object" ? parsed.cves : parsed;
-            const curC = getVerifiedCves();
-            Object.entries(cvesSrc).forEach(([k, v]) => {
-              if (/^(CVE-\d{4}-\d{4,7}|GHSA-|EUVD-|NCSC-|ZDI-|CISA|CERT-)/i.test(k) && v && typeof v === "object") {
-                curC[k.toUpperCase()] = {
-                  reason: String(v.reason || "Imported").slice(0, 80),
-                  title: String(v.title || "").slice(0, 120),
-                  at: String(v.at || new Date().toISOString())
-                };
-              }
-            });
-            saveVerifiedCves(curC);
-            if (parsed.vendors && typeof parsed.vendors === "object") {
-              const curV = getHiddenVendors();
-              Object.entries(parsed.vendors).forEach(([k, v]) => {
-                const nk = normSlug(k);
-                if (nk && v && typeof v === "object") curV[nk] = { label: String(v.label || k).slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || new Date().toISOString()) };
-              });
-              saveHiddenVendors(curV);
-            }
-            if (parsed.products && typeof parsed.products === "object") {
-              const curP = getHiddenProducts();
-              Object.entries(parsed.products).forEach(([k, v]) => {
-                const nk = normSlug(k);
-                if (nk && v && typeof v === "object") curP[nk] = { label: String(v.label || k).slice(0, 60), vendor: String(v.vendor || "").slice(0, 60), reason: String(v.reason || "Imported").slice(0, 80), at: String(v.at || new Date().toISOString()) };
-              });
-              saveHiddenProducts(curP);
-            }
-            refreshAllSuppressions();
+          const res = applyImportedSilenceConfig(parsed, importReplaceMode);
+          if (res.ok) {
+            if (vImportDrawer) vImportDrawer.classList.add("is-hidden");
+            setIoStatus(`✓ ${importReplaceMode ? "Overrode config with" : "Added missing rules from"} ${file.name} (${res.count} rules)!`);
+          } else {
+            setIoStatus("File did not contain a valid silence profile.", false);
           }
-        } catch (_) {}
+        } catch (_) {
+          setIoStatus("Invalid JSON file.", false);
+        }
         vImportFile.value = "";
       });
     }
   }
+
+  // Initial high-signal Flash Banner evaluation (after Silence Studio & ?silence= URL import have loaded!)
+  syncFlashBanner();
 
   // 19. Non-Blocking New CVE (<1h) Toast Notification (30s auto-dismiss for unattended TVs + close button)
   const toastEl = document.getElementById("new-cve-toast");

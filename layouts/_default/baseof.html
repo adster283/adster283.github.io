@@ -250,14 +250,40 @@
         <div class="silence-section">
           <div id="verified-list" class="verified-list-inner"></div>
         </div>
+
+        <!-- 4. Team Config Sharing: Shareable Link + Copy/Paste/Download/Upload JSON -->
+        <div class="silence-section" style="border-top:1px solid var(--border); padding-top:0.8rem;">
+          <div class="silence-sec-head" style="flex-wrap:wrap; gap:0.45rem;">
+            <span class="mono verified-group-head" style="margin:0;">🔗 Share / Export / Import Team Config</span>
+            <span class="metric-dim mono" id="silence-io-status" style="font-size:0.72rem;">Share via 1-click link or JSON</span>
+          </div>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.55rem;">
+            <button type="button" id="verified-share-link" class="btn-solid" style="padding:0.32rem 0.7rem; font-size:0.76rem;" title="Copy a URL that automatically applies your exact silence config on another browser">🔗 Copy Share Link</button>
+            <button type="button" id="verified-share-tv-link" class="btn-outline" style="padding:0.32rem 0.7rem; font-size:0.76rem;" title="Copy a TV Showcase URL (?tv=1) preloaded with your silence config">📺 Copy TV Link</button>
+            <button type="button" id="verified-copy-json" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Copy raw JSON config to clipboard for Teams / Slack">📋 Copy JSON</button>
+            <button type="button" id="verified-export" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Download secnotes-team-noise-profile.json">↓ Download .json</button>
+            <button type="button" id="verified-import-toggle" class="btn-outline" style="padding:0.32rem 0.65rem; font-size:0.76rem;" title="Paste JSON config or upload a .json file">📥 Import / Paste</button>
+          </div>
+          <div id="verified-import-drawer" class="is-hidden" style="background:var(--bg-subtle, rgba(255,255,255,0.03)); border:1px solid var(--border); border-radius:8px; padding:0.65rem;">
+            <div style="display:flex; gap:0.5rem; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:0.5rem;">
+              <span class="mono metric-dim" style="font-size:0.72rem;">IMPORT MODE (FOR PASTE &amp; FILE UPLOAD):</span>
+              <div class="mini-tabs" role="group" aria-label="Import merge or override mode">
+                <button type="button" class="mini-tab active" data-import-mode="merge" title="Keep your existing silenced rules and only add missing ones from the imported config">+ Add Missing (Merge)</button>
+                <button type="button" class="mini-tab" data-import-mode="replace" title="Wipe your current silence config and replace it with the imported config">↻ Override Existing</button>
+              </div>
+            </div>
+            <textarea id="verified-paste-json" class="tool-input mono" rows="4" style="width:100%; font-size:0.74rem; margin-bottom:0.5rem; resize:vertical;" placeholder='Paste exported JSON config or a ?silence=... share link here, or upload a .json file below...'></textarea>
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+              <button type="button" id="verified-paste-apply" class="btn-solid" style="padding:0.28rem 0.72rem; font-size:0.75rem;">✓ Import Pasted Config</button>
+              <button type="button" id="verified-import-btn" class="btn-outline" style="padding:0.28rem 0.72rem; font-size:0.75rem;">↑ Upload .json File</button>
+              <input type="file" id="verified-import-file" accept=".json,application/json" class="is-hidden">
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="verified-modal-footer">
-        <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
-          <button type="button" id="verified-export" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;" title="Export your team's silence packs & exclusions to share">↓ Export Team Profile</button>
-          <button type="button" id="verified-import-btn" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↑ Import JSON</button>
-          <input type="file" id="verified-import-file" accept=".json,application/json" class="is-hidden">
-        </div>
+        <span class="metric-dim mono" style="font-size:0.72rem;">Stored locally in browser · 0 server telemetry</span>
         <button type="button" id="verified-restore-all" class="btn-outline" style="padding:0.28rem 0.65rem; font-size:0.76rem;">↩ Reset All</button>
       </div>
     </div>
